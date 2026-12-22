@@ -11,13 +11,16 @@ static class Program
     static void Track(RailMapBuilder b, P3 from, P3 to, float step = 2f)
     {
         int n = (int)Math.Round(P3.Distance(from, to) / step);
-        for (int i = 0; i < n; i++) b.AddPath(new[] { P3.Lerp(from, to, i / (float)n), P3.Lerp(from, to, (i + 1) / (float)n) });
+        for (int i = 0; i < n; i++) b.AddPiece(new[] { P3.Lerp(from, to, i / (float)n), P3.Lerp(from, to, (i + 1) / (float)n) });
     }
-    static LineMarkerInput M(string line, float x, float z) => new LineMarkerInput { Line = line, Position = P(x, z) };
+    // Forward is +X unless given.
+    static LineMarkerInput M(string line, float x, float z, LineDirection d = LineDirection.Both, float fx = 1, float fz = 0) =>
+        new LineMarkerInput { Line = line, Position = P(x, z), Direction = d, Forward = P(fx, fz) };
     static readonly StationInput[] NoStations = new StationInput[0];
     static List<LinePreset> Presets() => LinePresets.Parse(LinePresets.DefaultFile);
     static float Len(MapLine l) { float s = 0; for (int i = 0; i + 1 < l.Points.Count; i++) s += P3.Distance(P(l.Points[i].X, l.Points[i].Z), P(l.Points[i + 1].X, l.Points[i + 1].Z)); return s; }
-    static float LenOf(RailMap m, string name) => m.Lines.Where(l => (l.Preset < 0 ? null : m.Presets[l.Preset].Name) == name).Sum(Len);
+    /// <summary>Length of track with exactly these colors, such as "Red+Blue", or "" for none.</summary>
+    static float LenOf(RailMap m, string names) => m.Lines.Where(l => string.Join("+", l.Presets.OrderBy(p => p).Select(p => m.Presets[p].Name)) == (names ?? "")).Sum(Len);
     static bool Near(float a, float b) => Math.Abs(a - b) < 0.1f;
 
     static int Main()
@@ -31,22 +34,61 @@ static class Program
         var b = new RailMapBuilder();
         Track(b, P(0, 0), P(100, 0));
         var r = b.Build(presets, new LineMarkerInput[0], NoStations);
-        Check(r.Map.Lines.Count == 1 && r.Map.Lines[0].Points.Count == 2 && r.Map.Lines[0].Preset == -1, "straight track is one default segment");
+        Check(r.Map.Lines.Count == 1 && r.Map.Lines[0].Points.Count == 2 && r.Map.Lines[0].Presets.Length == 0, "straight track is one default segment");
 
         b = new RailMapBuilder(); // main line, branch at x=50
         Track(b, P(0, 0), P(100, 0)); Track(b, P(50, 0), P(50, 40));
         r = b.Build(presets, new[] { M("Red", 10, 0.5f) }, NoStations);
         Check(Near(LenOf(r.Map, "Red"), 140), "one marker colors the whole network");
-        r = Rebuild(x => { Track(x, P(0, 0), P(100, 0)); Track(x, P(50, 0), P(50, 40)); }, M("Red", 10, 0), M("Blue", 50, 30));
-        Check(Near(LenOf(r.Map, "Red"), 100) && Near(LenOf(r.Map, "Blue"), 40), "branch marker recolors from the junction");
+        Action<RailMapBuilder> straight = x => Track(x, P(0, 0), P(100, 0));
+        const LineDirection fwd = LineDirection.Forward, back = LineDirection.Backward;
+        r = Rebuild(straight, M("Red", 20, 0), M("Blue", 80, 0));
+        Check(Near(LenOf(r.Map, "Red"), 20) && Near(LenOf(r.Map, "Blue"), 20) && Near(LenOf(r.Map, "Red+Blue"), 60), "colors running towards each other share the stretch between the markers");
+        r = Rebuild(straight, M("Blue", 80, 0), M("Red", 20, 0));
+        Check(Near(LenOf(r.Map, "Red+Blue"), 60), "the order of building does not matter");
+        r = Rebuild(straight, M("Red", 20, 0, fwd), M("Blue", 80, 0, fwd));
+        Check(Near(LenOf(r.Map, null), 20) && Near(LenOf(r.Map, "Red"), 60) && Near(LenOf(r.Map, "Blue"), 20), "a color runs one way and changes at the next marker");
+        r = Rebuild(straight, M("Red", 20, 0, back), M("Blue", 80, 0, fwd));
+        Check(Near(LenOf(r.Map, "Red"), 20) && Near(LenOf(r.Map, null), 60) && Near(LenOf(r.Map, "Blue"), 20), "nothing runs into the stretch between two markers that point away");
+        r = Rebuild(straight, M("Red", 50, 0, back), M("Blue", 50, 0, fwd));
+        Check(Near(LenOf(r.Map, "Red"), 50) && Near(LenOf(r.Map, "Blue"), 50), "two markers on one joint split the line there");
+        r = Rebuild(straight, M("Red", 50, 0, fwd, -1));
+        Check(Near(LenOf(r.Map, "Red"), 50) && r.Map.Lines.Single(l => l.Presets.Length == 1).Points.All(p => p.X <= 50.01f), "a marker turned around runs the other way");
+        r = Rebuild(straight, M("Red", 21, 0, fwd));
+        Check(Near(LenOf(r.Map, "Red"), 79), "marker in the middle of a piece");
+        r = Rebuild(straight, M("Red", 20, 0), M("Red", 80, 0));
+        Check(Near(LenOf(r.Map, "Red"), 100), "same color from both sides stays one color");
+        r = Rebuild(straight, M("Red", 20, 0, fwd), M("Gone", 60, 0));
+        Check(Near(LenOf(r.Map, "Red"), 40) && Near(LenOf(r.Map, null), 60), "a marker with a removed line still stops others");
 
-        r = Rebuild(x => Track(x, P(0, 0), P(100, 0)), M("Red", 0, 0), M("Blue", 100, 0));
-        Check(Near(LenOf(r.Map, "Red"), 50) && Near(LenOf(r.Map, "Blue"), 50), "two markers on one stretch meet halfway");
+        // Switch at x=50: trunk to the left, main line and branch to the right.
+        Action<RailMapBuilder> junction = x =>
+        {
+            Track(x, P(0, 0), P(50, 0)); Track(x, P(54, 0), P(100, 0)); Track(x, P(54, 3), P(54, 43));
+            x.AddPiece(new[] { P(50, 0), P(54, 0) }, new[] { P(50, 0), P(53, 0.2f), P(54, 3) });
+        };
+        r = Rebuild(junction, M("Red", 80, 0));
+        Check(r.Map.Lines.All(l => l.Presets.Length == 1), "one marker still colors a whole network");
+        r = Rebuild(junction, M("Red", 80, 0), M("Blue", 54, 23, LineDirection.Both, 0, 1));
+        var trunk = r.Map.Lines.Single(l => l.Points.Any(p => p.X == 0));
+        Check(trunk.Presets.Length == 2 && Near(LenOf(r.Map, "Red+Blue"), 50) && Near(LenOf(r.Map, "Red"), 50), "two branches share the trunk and not each other");
+        r = Rebuild(junction, M("Red", 10, 0), M("Blue", 54, 5, fwd, 0, 1));
+        Check(Near(LenOf(r.Map, "Blue"), 38) && LenOf(r.Map, "Red+Blue") == 0, "a marker just past the switch colors only the branch");
+
+        // The same two colors on both sides of a switch keep their sides.
+        r = Rebuild(x => { junction(x); Track(x, P(120, 0), P(100, 0)); }, M("Red", 0, 0), M("Blue", 120, 0), M("Blue", 54, 43));
+        var a0 = r.Map.Lines.Where(l => l.Presets.Length == 2).ToList();
+        int LeftOutward(MapLine l) => l.Points[0].X + l.Points[0].Z < l.Points[l.Points.Count - 1].X + l.Points[l.Points.Count - 1].Z ? l.Presets[0] : l.Presets[1];
+        Check(a0.Count == 3 && a0.Select(LeftOutward).Distinct().Count() == 1, "shared colors keep their sides across a switch");
+
+        b = new RailMapBuilder(); Track(b, P(0, 0), P(100, 0)); Track(b, P(0, 30), P(6, 30));
+        r = b.Build(presets, new[] { M("Red", 50, 0) }, NoStations, new[] { P(2, 30), P(4, 30), P(500, 0) });
+        Check(r.IgnoredPieces == 3 && r.LooseIgnoreMarkers == 1 && r.Map.Lines.Count == 2 && r.Map.Ignored.Count == 3, "ignored pieces are left out");
 
         r = Rebuild(x => { Track(x, P(-10, 0), P(0, 0)); Track(x, P(0, 0), P(10, 0)); Track(x, P(0, -10), P(0, 0) ); }, M("Red", -5, 0));
         Check(Near(LenOf(r.Map, "Red"), 30), "T junction");
 
-        r = Rebuild(x => { x.AddPath(new[] { P(-2, 0), P(2, 0) }); x.AddPath(new[] { P(0, -2), P(0, 2) }); Track(x, P(2, 0), P(10, 0)); Track(x, P(0, 2), P(0, 10)); }, M("Red", 8, 0));
+        r = Rebuild(x => { x.AddPiece(new[] { P(-2, 0), P(2, 0) }, new[] { P(0, -2), P(0, 2) }); Track(x, P(2, 0), P(10, 0)); Track(x, P(0, 2), P(0, 10)); }, M("Red", 8, 0));
         Check(Near(LenOf(r.Map, "Red"), 12) && Near(LenOf(r.Map, null), 12), "a crossing does not join its two tracks");
 
         r = Rebuild(x => { Track(x, P(0, 0), P(20, 0)); Track(x, new P3(0, 6, 0), new P3(20, 6, 0)); }, M("Red", 10, 0));
@@ -56,12 +98,12 @@ static class Program
         r = Rebuild(square, M("Green", 20, 0));
         Check(Near(LenOf(r.Map, "Green"), 160), "closed loop");
         r = Rebuild(square, M("Green", 20, 0), M("Red", 20, 40));
-        Check(Near(LenOf(r.Map, "Green"), 80) && Near(LenOf(r.Map, "Red"), 80), "closed loop with two markers");
+        Check(Near(LenOf(r.Map, "Red+Green"), 160), "closed loop with two markers");
 
         r = Rebuild(x => { Track(x, P(0, 0), P(10, 0)); Track(x, P(0, 0), P(10, 0)); }, M("Red", 5, 0));
         Check(Near(LenOf(r.Map, "Red"), 10), "stacked duplicate pieces count once");
 
-        r = Rebuild(x => Track(x, P(0, 0), P(10, 0)), M("Red", 5, 20), M("Removed line", 5, 0));
+        r = Rebuild(x => Track(x, P(0, 0), P(10, 0)), M("Red", 5, 20), M("Removed line", 4, 0));
         Check(r.LooseLineMarkers == 1 && Near(LenOf(r.Map, null), 10), "loose marker and removed preset");
 
         b = new RailMapBuilder(); Track(b, P(0, 0), P(10, 0));
@@ -70,6 +112,27 @@ static class Program
 
         var copy = RailMap.Deserialize(r.Map.Serialize());
         Check(copy.Stations[0].Name == "Høyvik" && copy.Stations[0].Major && copy.Lines.Count == r.Map.Lines.Count && copy.Presets.Count == 7, "save and load");
+
+        b = new RailMapBuilder(); Track(b, P(0, 0), P(10, 0));
+        copy = RailMap.Deserialize(b.Build(presets, new[] { M("Red", 0, 0), M("Blue", 10, 0) }, NoStations, new[] { P(9, 0) }).Map.Serialize());
+        Check(copy.Ignored.Count == 1 && copy.Ignored[0][1].X == 10 && copy.Lines.Count == 1 && copy.Lines[0].Presets.Length >= 1, "save and load with ignored tracks");
+        copy = RailMap.Deserialize(Convert.FromBase64String(Version1));
+        Check(copy.Lines.Count == 2 && copy.Lines[0].Presets.Single() == 0 && copy.Lines[1].Presets.Length == 0 && copy.Stations.Single().Name == "Old", "maps saved by 0.1.0 still load");
+
+        // A long name on the right-hand station must stay inside.
+        var items = new List<FitItem> { new FitItem(new P2(0, 0), 10, 10, 10, 10), new FitItem(new P2(1000, 300), 10, 250, 10, 10) };
+        MapFit.Solve(items, 1000, 1000, 10, out float scale, out float ox, out float oz);
+        Check(Near(scale, 0.74f) && Near(1000 * scale + ox + 250, 500) && Near(0 * scale + ox - 10, -500), "names are part of the fit");
+        MapFit.Solve(items, 1000, 100, 10, out scale, out ox, out oz);
+        Check(Near(300 * scale + oz + 10, 50) && Near(oz - 10, -50), "height can be the limit");
+        var beside = new List<FitItem> { new FitItem(new P2(0, 0), 10, 100, 10, 10), new FitItem(new P2(1000, 0), 10, 400, 10, 10) };
+        var below = new List<FitItem> { new FitItem(new P2(0, 0), 50, 50, 40, 10), new FitItem(new P2(1000, 0), 200, 200, 40, 10) };
+        bool[] moved = MapFit.Arrange(beside, below, new List<FitItem>(), 1000, 1000, 10, out scale, out ox, out oz);
+        Check(!moved[0] && moved[1] && Near(scale, 0.79f), "a long name at the edge goes below its station");
+        MapFit.Solve(new List<FitItem>(), 100, 100, 2, out scale, out ox, out oz);
+        Check(scale == 2 && ox == 0, "empty map fits");
+
+        Check(GameClock.Format(0f) == "12:00 AM" && GameClock.Format(0.5f) == "12:00 PM" && GameClock.Format(0.25f) == "6:00 AM" && GameClock.Format(0.5835f) == "2:00 PM" && GameClock.Format(0.9999f) == "11:59 PM", "12 hour clock");
 
         CartInput C(string id, string f, string bk, bool pow, string active = null) => new CartInput { Id = id, Front = f, Back = bk, Powered = pow, ActiveEngine = active, Key = id };
         var lead = Trains.LeadEngines(new List<CartInput> { C("a", null, "c", true, "d"), C("c", "a", "d", false), C("d", "c", null, true, "d"), C("e", null, null, true), C("f", null, null, false) });
@@ -82,6 +145,9 @@ static class Program
         Console.WriteLine(_failed == 0 ? "all passed" : _failed + " failed");
         return _failed;
     }
+
+    // In the format of 0.1.0: a red line, a line without a preset and one station.
+    const string Version1 = "H4sIAAAAAAAC/2NkYGBgBGLmoNQUGc1bDEwMEACjIWCBAwj/BwKIeIM9BDM4gDBYv39OCpB2AAo0OAAAwflBdVUAAAA=";
 
     static BuildResult Rebuild(Action<RailMapBuilder> add, params LineMarkerInput[] markers)
     { var b = new RailMapBuilder(); add(b); return b.Build(Presets(), markers, NoStations); }

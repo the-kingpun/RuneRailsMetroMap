@@ -1,5 +1,5 @@
 using System;
-using Jotunn.Managers;
+using System.Collections.Generic;
 using RuneRailsMetroMap.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,163 +7,171 @@ using UnityEngine.UI;
 namespace RuneRailsMetroMap
 {
     /// <summary>The Rail Map piece: a board that shows the whole network and rebuilds it on Use.</summary>
-    public sealed class RailMapBoard : MonoBehaviour, Hoverable, Interactable
+    public sealed class RailMapBoard : Board
     {
-        public const float BaseSize = 4f;
-        private const float Face = 3.7f;
-        private const float Pixels = 1000f;
-        private const float ViewDistance = 60f;
         private const float PointDistance = 15f;
-        private static readonly float[] Sizes = { 2f, 4f, 6f, 8f };
-        private static readonly int SizeKey = "rrmm_map_size".GetStableHashCode();
+        private const float HeaderHeight = 62f, HeaderGap = 14f;
+        private const float HereWidth = 42f, HereHeight = 56f;
+        /// <summary>Networks smaller than this many metres are not blown up to fill the board.</summary>
+        private const float SmallestSpan = 60f;
+        private static readonly int WorldKey = "rrmm_map_world".GetStableHashCode();
 
-        private ZNetView _view;
+        private Image _background, _here;
+        private TerrainLayer _terrain;
         private MapView _map;
-        private RectTransform _canvas;
-        private Image _background;
+        private Text _name, _time;
         private Projection _projection;
+        private Rect _area;
         private int _fitted = -1;
+        private bool _world;
         private MapStation _hovered;
-        private float _shownSize = BaseSize;
 
-        private void Awake()
+        /// <summary>Larger boards show more detail and also larger names.</summary>
+        protected override float UnitsPerMetre => 1000f * Mathf.Pow(Width / 4f, 0.35f) / Width;
+
+        protected override void Create()
         {
-            _view = GetComponent<ZNetView>();
-            if (_view == null || _view.GetZDO() == null) return;
-            ApplySize();
-            if (GUIManager.IsHeadless()) return;
+            _background = WorldUi.Add<Image>("Background", Canvas);
+            WorldUi.Place(_background.rectTransform, Vector2.zero, Size);
+            _terrain = new TerrainLayer(Canvas, Size);
 
-            var canvas = new GameObject("Map", typeof(RectTransform)).AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.WorldSpace;
-            _canvas = (RectTransform)canvas.transform;
-            _canvas.SetParent(transform, false);
-            _canvas.sizeDelta = new Vector2(Pixels, Pixels);
-            _canvas.localScale = Vector3.one * (Face / Pixels);
-            _canvas.localPosition = new Vector3(0f, BaseSize / 2f, -0.08f);
-            _background = new GameObject("Background", typeof(RectTransform)).AddComponent<Image>();
-            _background.rectTransform.SetParent(_canvas, false);
-            _background.rectTransform.sizeDelta = _canvas.sizeDelta;
-            _background.raycastTarget = false;
-            _map = new MapView(_canvas, new MapStyle
+            Vector2 safe = SafeSize;
+            float header = safe.y / 2f - HeaderHeight / 2f, nameWidth = safe.x * 0.66f, timeWidth = safe.x * 0.32f;
+            _name = HeaderText("Station", TextAnchor.MiddleLeft, 50);
+            WorldUi.Place(_name.rectTransform, new Vector2(-(safe.x - nameWidth) / 2f, header), new Vector2(nameWidth, HeaderHeight));
+            _time = HeaderText("Time", TextAnchor.MiddleRight, 40);
+            WorldUi.Place(_time.rectTransform, new Vector2((safe.x - timeWidth) / 2f, header), new Vector2(timeWidth, HeaderHeight));
+            float down = HeaderHeight + HeaderGap;
+            _area = new Rect(-safe.x / 2f, -safe.y / 2f, safe.x, safe.y - down);
+
+            _here = WorldUi.Add<Image>("Here", Canvas);
+            _here.sprite = Icons.Here;
+            _here.rectTransform.sizeDelta = new Vector2(HereWidth, HereHeight);
+            // The tip points at the spot.
+            _here.rectTransform.pivot = new Vector2(0.5f, 0f);
+            SetWorld(View.GetZDO().GetBool(WorldKey));
+        }
+
+        private Text HeaderText(string name, TextAnchor align, int size)
+        {
+            Text text = WorldUi.Text(name, Canvas, size, align);
+            WorldUi.FitText(text, 16, size);
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            var outline = text.gameObject.AddComponent<Outline>();
+            outline.effectColor = Color.black;
+            outline.effectDistance = new Vector2(2f, -2f);
+            return text;
+        }
+
+        private void SetWorld(bool world)
+        {
+            _world = world;
+            _map?.Dispose();
+            _map = new MapView(Canvas, new MapStyle
             {
-                LineWidth = 12f, Outline = 0f, MinorSize = 32f, MajorSize = 46f, TrainSize = 50f,
-                FontSize = 26, LabelColor = Color.black, Labels = true
+                LineWidth = 14f, Outline = world ? 2.5f : 0f, MinorSize = 32f, MajorSize = 46f, TrainSize = 50f,
+                FontSize = 28, MaxLabelWidth = _area.width * 0.5f, Labels = true,
+                LabelColor = world ? Color.white : Color.black, LabelOutline = world ? Color.black : Color.white
             });
+            _map.PlaceAfter(_terrain.Transform);
+            foreach (Text text in new[] { _name, _time }) text.GetComponent<Outline>().enabled = world;
+            _terrain.Show(world);
+            _fitted = -1;
         }
 
-        private void OnDestroy() => _map?.Dispose();
-
-        private float Size
+        private void OnDestroy()
         {
-            get
+            _map?.Dispose();
+            _terrain?.Dispose();
+        }
+
+        protected override void Look()
+        {
+            string station = Station != null ? Station.GetText() : "";
+            if (_name.text != station) _name.text = station;
+        }
+
+        protected override void Draw(Transform eye, float light)
+        {
+            bool world = View.GetZDO().GetBool(WorldKey);
+            if (world != _world) SetWorld(world);
+
+            _map.Prepare();
+            if (_fitted != _map.Version)
             {
-                float size = _view.GetZDO().GetFloat(SizeKey, BaseSize);
-                return Mathf.Clamp(size, Sizes[0], Sizes[Sizes.Length - 1]);
+                _fitted = _map.Version;
+                _projection = Fit();
             }
-        }
-
-        private void ApplySize()
-        {
-            _shownSize = Size;
-            float scale = _shownSize / BaseSize;
-            transform.localScale = new Vector3(scale, scale, 1f);
-        }
-
-        private void LateUpdate()
-        {
-            if (_view == null || !_view.IsValid()) return;
-            if (Size != _shownSize) ApplySize();
-            Camera camera = Utils.GetMainCamera();
-            if (_map == null || camera == null) return;
-
-            Transform eye = camera.transform;
-            bool near = Vector3.Distance(eye.position, transform.position) < ViewDistance;
-            if (_canvas.gameObject.activeSelf != near) _canvas.gameObject.SetActive(near);
-            if (!near) return;
-
-            if (_fitted != MapNetwork.Revision)
-            {
-                _fitted = MapNetwork.Revision;
-                _projection = Fit(MapNetwork.Map);
-            }
-            float light = Light();
+            if (_world) _terrain.Update(_projection, light);
             _background.color = new Color(light, light, light, 1f);
             _hovered = _map.Update(_projection, Pointer(eye), light);
+
+            Color ink = _world ? WorldUi.Tint(Color.white, light) : Color.black;
+            _name.color = _time.color = ink;
+            string time = EnvMan.instance != null ? GameClock.Format(EnvMan.instance.GetDayFraction()) : "";
+            if (_time.text != time) _time.text = time;
+            DrawHere(light);
         }
 
-        /// <summary>UI is not lit by the world, so dim it at night by hand.</summary>
-        private static float Light()
+        private void DrawHere(float light)
         {
-            Color c = RenderSettings.ambientLight;
-            return Mathf.Clamp(Mathf.Max(c.r, c.g, c.b) * 1.6f, 0.35f, 1f);
+            Player player = Player.m_localPlayer;
+            bool show = player != null && Settings.Enabled.Value;
+            if (_here.gameObject.activeSelf != show) _here.gameObject.SetActive(show);
+            if (!show) return;
+            Vector3 world = player.transform.position;
+            Vector2 p = _projection.Apply(world.x, world.z);
+            // The fit has room for someone at the board. Further away, stop at the edge.
+            p.x = Mathf.Clamp(p.x, _area.xMin + HereWidth / 2f, _area.xMax - HereWidth / 2f);
+            p.y = Mathf.Clamp(p.y, _area.yMin, _area.yMax - HereHeight);
+            _here.rectTransform.localPosition = p;
+            _here.color = new Color(light, light, light, 1f);
         }
 
         /// <summary>Where the crosshair meets the board, in canvas units.</summary>
         private Vector2? Pointer(Transform eye)
         {
-            Vector3 origin = _canvas.InverseTransformPoint(eye.position);
-            Vector3 direction = _canvas.InverseTransformDirection(eye.forward);
-            direction = Vector3.Scale(direction, new Vector3(1f / _canvas.lossyScale.x, 1f / _canvas.lossyScale.y, 1f / _canvas.lossyScale.z));
-            // The board is read from its -Z side.
+            Vector3 origin = Canvas.InverseTransformPoint(eye.position);
+            Vector3 direction = Canvas.InverseTransformVector(eye.forward);
             if (origin.z >= 0f || direction.z <= 0f) return null;
-            float t = -origin.z / direction.z;
-            if (t > PointDistance) return null;
-            Vector2 hit = origin + direction * t;
-            return Mathf.Abs(hit.x) <= Pixels / 2f && Mathf.Abs(hit.y) <= Pixels / 2f ? hit : (Vector2?)null;
+            float metres = -origin.z / direction.z;
+            if (metres > PointDistance) return null;
+            Vector2 hit = origin + direction * metres;
+            return Mathf.Abs(hit.x) <= Size.x / 2f && Mathf.Abs(hit.y) <= Size.y / 2f ? hit : (Vector2?)null;
         }
 
-        private static Projection Fit(RailMap map)
+        /// <summary>The largest scale at which lines, icons, names and the player's pin are all inside the safe area.</summary>
+        private Projection Fit()
         {
-            float xMin = float.MaxValue, zMin = float.MaxValue, xMax = float.MinValue, zMax = float.MinValue;
-            void Include(P2 p)
-            {
-                xMin = Math.Min(xMin, p.X); xMax = Math.Max(xMax, p.X);
-                zMin = Math.Min(zMin, p.Z); zMax = Math.Max(zMax, p.Z);
-            }
-            foreach (MapLine line in map.Lines) foreach (P2 p in line.Points) Include(p);
-            foreach (MapStation s in map.Stations) Include(s.Position);
-            if (xMin > xMax) return default;
-            // A tenth free on every side leaves room for names. Tiny networks are not blown up.
-            float scale = Pixels * 0.8f / Mathf.Max(xMax - xMin, zMax - zMin, 60f);
-            return new Projection
-            {
-                ScaleX = scale, ScaleY = scale,
-                OffsetX = -(xMin + xMax) / 2f * scale, OffsetY = -(zMin + zMax) / 2f * scale
-            };
+            var others = new List<FitItem>();
+            float half = _map.TrainSize / 2f;
+            foreach (MapLine line in MapNetwork.Map.Lines)
+            foreach (P2 p in line.Points) others.Add(new FitItem(p, half, half, half, half));
+            Vector3 here = transform.position;
+            others.Add(new FitItem(new P2(here.x, here.z), HereWidth / 2f, HereWidth / 2f, 0f, HereHeight));
+            _map.PlaceLabels(MapFit.Arrange(_map.StationItems(false), _map.StationItems(true), others, _area.width, _area.height,
+                Mathf.Min(_area.width, _area.height) / SmallestSpan, out float scale, out float x, out float y));
+            return new Projection { ScaleX = scale, ScaleY = scale, OffsetX = _area.center.x + x, OffsetY = _area.center.y + y };
         }
 
-        public string GetHoverName() => "$rrmm_piece_map";
+        public override string GetHoverName() => "$rrmm_map";
 
-        public string GetHoverText()
+        public override string GetHoverText()
         {
-            if (_view == null || !_view.IsValid()) return "";
+            if (View == null || !View.IsValid()) return "";
             string station = _hovered != null && _hovered.Name.Length > 0
                 ? "<noparse>" + _hovered.Name.Replace("<", "\u2039") + "</noparse>\n" : "";
-            return station + Localization.instance.Localize("$rrmm_piece_map" +
+            return station + Localization.instance.Localize("$rrmm_map" +
                 "\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_map_update" +
-                "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_map_size (" + Size + " m)");
+                "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_map_background");
         }
 
-        public bool Interact(Humanoid user, bool hold, bool alt)
+        public override bool Interact(Humanoid user, bool hold, bool alt)
         {
-            if (hold || !_view.IsValid()) return false;
-            if (alt || ZInput.GetKey(KeyCode.LeftAlt) || ZInput.GetKey(KeyCode.RightAlt))
-            {
-                if (!PrivateArea.CheckAccess(transform.position, 0f, true, false)) return false;
-                int next = (Array.FindIndex(Sizes, s => Mathf.Approximately(s, Size)) + 1) % Sizes.Length;
-                _view.ClaimOwnership();
-                _view.GetZDO().Set(SizeKey, Sizes[next]);
-                ApplySize();
-            }
-            else
-            {
-                MapNetwork.RequestRebuild();
-            }
+            if (hold || !View.IsValid()) return false;
+            if (TrackMarker.IsAlt(alt)) return Toggle(WorldKey);
+            MapNetwork.RequestRebuild();
             return true;
         }
-
-        public float GetHoverOffset() => 0f;
-
-        public bool UseItem(Humanoid user, ItemDrop.ItemData item) => false;
     }
 }

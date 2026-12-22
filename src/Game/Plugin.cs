@@ -15,7 +15,7 @@ namespace RuneRailsMetroMap
     {
         public const string Guid = "runerails.metromap";
         public const string Name = "Rune Rails Metro Map";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
         public const string RuneRailsGuid = "balrond.astafaraios.BalrondRuneRails";
 
         public static ManualLogSource Log;
@@ -49,5 +49,21 @@ namespace RuneRailsMetroMap
 
         [HarmonyPatch(typeof(Minimap), "Start"), HarmonyPostfix]
         private static void MinimapStart(Minimap __instance) => WorldMapOverlay.Attach(__instance);
+
+        // The game removes the icons of types that are switched off, so they cannot be clicked by accident either.
+        // Its own filter settings are put back right away.
+        [HarmonyPatch(typeof(Minimap), "UpdatePins"), HarmonyPrefix]
+        private static void HidePins(Minimap __instance, out bool[] __state)
+        {
+            __state = __instance.m_visibleIconTypes;
+            if (WorldMapOverlay.RailOnly && __instance.m_mode == Minimap.MapMode.Large)
+                __instance.m_visibleIconTypes = new bool[__state.Length];
+        }
+
+        [HarmonyPatch(typeof(Minimap), "UpdatePins"), HarmonyFinalizer]
+        private static void RestorePins(Minimap __instance, bool[] __state)
+        {
+            if (__state != null) __instance.m_visibleIconTypes = __state;
+        }
     }
 }

@@ -1,6 +1,9 @@
-"""Draws the built-in icons (128x128 PNG, transparent background)."""
-import os, sys
-from PIL import Image, ImageDraw
+"""Draws the built-in icons (128x128 PNG, transparent background) and the wood texture of the signs.
+
+Usage: python3 make_icons.py <output folder>. Needs Pillow and the DejaVu Sans Bold font.
+"""
+import math, os, random, sys
+from PIL import Image, ImageDraw, ImageFont
 
 SS, N = 8, 128
 BLACK, WHITE = (20, 20, 20, 255), (255, 255, 255, 255)
@@ -39,35 +42,96 @@ for a, b in ((38, 22), (90, 106)):
     d.line([(a * SS, 106 * SS), (b * SS, 124 * SS)], fill=BLACK, width=7 * SS)
 save(im, "train.png")
 
+# "You are here" pin: a round head that runs to a point at the bottom middle.
+im = Image.new("RGBA", (96 * SS, 128 * SS), (0, 0, 0, 0))
+d = ImageDraw.Draw(im)
+def pin(grow, c):
+    cx, cy, r, tip = 48, 46, 38 + grow, 121 + grow * 1.6
+    # Where the straight sides touch the circle.
+    a = math.acos(r / (tip - cy))
+    pts = [(cx, tip)]
+    steps = 60
+    for i in range(steps + 1):
+        t = math.pi / 2 - a - (2 * math.pi - 2 * a) * i / steps
+        pts.append((cx + r * math.cos(t), cy + r * math.sin(t)))
+    d.polygon([(x * SS, y * SS) for x, y in pts], fill=c)
+pin(4, BLACK)
+pin(0, (226, 38, 45, 255))
+d.ellipse([(48 - 16) * SS, (46 - 16) * SS, (48 + 16) * SS, (46 + 16) * SS], fill=WHITE)
+im.resize((96, 128), Image.LANCZOS).save(os.path.join(sys.argv[1], "here.png"))
+
+im, d = canvas()
+disc(d, 63, WHITE)
+save(im, "dot.png")
+
+# Wood, 64 pixels per metre, grain upwards. Repeats in both directions.
+random.seed(7)
+size = 64
+wood = Image.new("RGB", (size, size))
+streaks = [random.uniform(-1, 1) for _ in range(size)]
+streaks = [(streaks[i] + 0.6 * streaks[i - 1]) / 1.2 for i in range(size)]
+for x in range(size):
+    knots = sorted(random.sample(range(size), 6))
+    shades = [random.uniform(-1, 1) for _ in range(7)]
+    shades[6] = shades[0]
+    for y in range(size):
+        part = shades[sum(1 for k in knots if y >= k)]
+        v = 1 + 0.11 * streaks[x] + 0.06 * part + 0.025 * random.uniform(-1, 1)
+        if x % 16 == 0: v *= 0.72
+        wood.putpixel((x, y), tuple(max(0, min(255, int(c * v))) for c in (139, 98, 60)))
+wood.save(os.path.join(sys.argv[1], "wood.png"))
+
 # Hammer icons
 RED, GREEN, BLUE = (218, 41, 28, 255), (0, 132, 61, 255), (0, 87, 184, 255)
 WOOD, DARK = (134, 94, 56, 255), (84, 56, 32, 255)
 
+def font(size): return ImageFont.truetype("DejaVuSans-Bold.ttf", size * SS)
+def circle(x, y, r, c): d.ellipse([(x - r) * SS, (y - r) * SS, (x + r) * SS, (y + r) * SS], fill=c)
+
 im, d = canvas()
-box(d, 58, 50, 70, 122, 2, WOOD)
-d.ellipse([26 * SS, 6 * SS, 102 * SS, 82 * SS], fill=DARK)
-d.pieslice([34 * SS, 14 * SS, 94 * SS, 74 * SS], 150, 270, fill=RED)
-d.pieslice([34 * SS, 14 * SS, 94 * SS, 74 * SS], 270, 390, fill=GREEN)
-d.pieslice([34 * SS, 14 * SS, 94 * SS, 74 * SS], 30, 150, fill=BLUE)
+box(d, 58, 76, 70, 124, 2, DARK)
+circle(64, 46, 42, DARK)
+circle(64, 46, 39, WOOD)
+circle(64, 38, 22, RED)
+for w in (1, -1):
+    d.polygon([(v[0] * SS, v[1] * SS) for v in ((64 + w * 26, 70), (64 + w * 14, 62), (64 + w * 14, 78))], fill=BLACK)
+    d.rectangle(sorted([(64 + w * 4) * SS, (64 + w * 15) * SS])[:1] + [67 * SS] + sorted([(64 + w * 4) * SS, (64 + w * 15) * SS])[1:] + [73 * SS], fill=BLACK)
 save(im, "piece_line.png")
 
 im, d = canvas()
-box(d, 58, 60, 70, 122, 2, WOOD)
-for r, c in ((40, BLACK), (31, WHITE), (22, BLACK), (13, WHITE)):
-    d.ellipse([(64 - r) * SS, (44 - r) * SS, (64 + r) * SS, (44 + r) * SS], fill=c)
-box(d, 24, 86, 104, 106, 3, WOOD)
-box(d, 28, 90, 100, 102, 2, WHITE)
+box(d, 58, 66, 70, 124, 2, DARK)
+box(d, 4, 24, 124, 74, 3, DARK)
+box(d, 7, 27, 121, 71, 2, WOOD)
+box(d, 13, 33, 115, 65, 1, WHITE)
+d.text((64 * SS, 49 * SS), "Station", font=font(22), fill=BLACK, anchor="mm")
 save(im, "piece_station.png")
 
 im, d = canvas()
-box(d, 8, 8, 120, 120, 4, DARK)
-box(d, 16, 16, 112, 112, 2, WHITE)
-def path(pts, c):
-    pts = [(x * SS, y * SS) for x, y in pts]
-    d.line(pts, fill=c, width=8 * SS, joint="curve")
-path([(16, 40), (50, 40), (84, 74), (84, 112)], RED)
-path([(28, 112), (28, 80), (66, 42), (112, 42)], BLUE)
-for x, y in ((58, 49), (84, 88), (28, 92)):
-    for r, c in ((9, BLACK), (5, WHITE)):
-        d.ellipse([(x - r) * SS, (y - r) * SS, (x + r) * SS, (y + r) * SS], fill=c)
-save(im, "piece_map.png")
+box(d, 58, 80, 70, 124, 2, DARK)
+circle(64, 46, 42, DARK)
+circle(64, 46, 39, WOOD)
+for a, b in (((44, 26), (84, 66)), ((84, 26), (44, 66))):
+    d.line([a[0] * SS, a[1] * SS, b[0] * SS, b[1] * SS], fill=(190, 30, 24, 255), width=12 * SS)
+save(im, "piece_ignore.png")
+
+im, d = canvas()
+box(d, 3, 44, 125, 84, 2, DARK)
+box(d, 5, 46, 123, 82, 1, WHITE)
+circle(23, 64, 13, BLACK)
+circle(23, 64, 10, BLUE)
+d.text((78 * SS, 64 * SS), "Station", font=font(20), fill=BLACK, anchor="mm")
+save(im, "piece_plaque.png")
+
+for n in (2, 4, 8):
+    im, d = canvas()
+    box(d, 6, 6, 122, 122, 2, DARK)
+    box(d, 9, 9, 119, 119, 1, WHITE)
+    def path(pts, c):
+        d.line([(x * SS, y * SS) for x, y in pts], fill=c, width=8 * SS, joint="curve")
+    path([(18, 30), (48, 30), (78, 60), (108, 60)], RED)
+    path([(20, 72), (50, 72), (90, 30), (108, 30)], BLUE)
+    for x, y in ((63, 45), (30, 72)):
+        circle(x, y, 9, BLACK)
+        circle(x, y, 5, WHITE)
+    d.text((64 * SS, 100 * SS), f"{n}x{n}", font=font(28), fill=BLACK, anchor="mm")
+    save(im, f"piece_map{n}.png")

@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.1.0.**
+**Test version 0.2.0.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -10,25 +10,43 @@ Needs BepInEx, [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotun
 
 ## Pieces
 
-All three are in the Hammer (Misc) and in the Railway Hammer. They need a workbench nearby.
+All pieces are in the Hammer (Misc) and in the Railway Hammer. They need a workbench nearby.
 
 | Piece | Use | Alt + Use |
 | --- | --- | --- |
-| **Rail Line Marker** | Switch to the next line color | |
-| **Rail Station Marker** | Type the station name | Switch between minor and major station |
-| **Rail Map** (4 x 4 m board) | Scan the world and rebuild the map | Change size: 2, 4, 6 or 8 m |
+| **Rail Line Marker** | Next line color | Direction: both ways, left, right |
+| **Rail Station Marker** | Type the station name | Minor or major station |
+| **Rail Ignore Track** | | |
+| **Rail Map** 2x2, 4x4 and 8x8 m | Scan the world and rebuild the map | White or world map background |
+| **Rail Station Name Plaque** 4x1 m | White or black background | |
 
-The markers snap to the end of a track piece. The post stands 1.5 m to the side; rotate the piece to choose the side.
+The markers snap to the end of a track piece. The pole stands 1.5 m to the side, with the sign parallel to the track. Rotate the piece to choose the side.
 
-Tracks, line colors and stations change on the map only when someone uses a Rail Map. Trains move on their own.
+Tracks, line colors, stations and ignored tracks change on the map only when someone uses a Rail Map. Trains move on their own.
+
+**Rail Map.** Everything is scaled to fit, station names included. The top shows the time and the name of the nearest station marker. The red pin is you. The world map background shows only what you have discovered yourself or from a cartography table.
+
+**Rail Station Name Plaque.** Shows the name of the nearest station marker and the color of the nearest line marker. Without a line marker in range it uses the color that the map shows at the station.
+
+Maps and plaques are slightly thinner than a wood pole, have no border and snap at their four corners. The outer 30 cm or so stay empty, so you can frame them with poles or beams.
+
+**Rail Ignore Track.** Leaves the track pieces it touches off the map: the piece it stands at, or both pieces when it stands on a joint. A train whose power cart stands there is left off too.
 
 ## How line colors spread
 
-- One line marker colors all track connected to it.
-- To give a branch its own line, put another marker on the branch, a little past the switch. The branch changes color from the switch onwards.
-- Two markers on the same stretch of track meet halfway.
+- A color leaves its marker in the direction of the arrows and runs until the next line marker.
+- Where two colors run towards each other, they share the track between their markers side by side. Turn one of them around with Alt + Use if you want only one color there.
+- To change color at one spot, put a marker there that points away from the old color, or two markers with opposite arrows.
+- At a switch a color goes wherever a train could go without reversing. Two branches with their own colors therefore share the main line, but not each other.
+- Track that no color runs into takes the color of the nearest switch, so one marker is enough for a simple network. Without any switch in reach it gets the default color.
+- To color only a branch, put its marker just past the switch with the arrow pointing away from it.
 - A Rune Rails crossing does not connect the two tracks that cross.
-- Track with no marker anywhere on its network gets the default color.
+
+The order in which you build markers makes no difference.
+
+## World map
+
+The **Rail lines only** button at the left edge of the large map hides all other icons, your own position included, until you press it again. The rail lines, stations and trains stay.
 
 ## Trains
 
@@ -43,6 +61,7 @@ Every train with a power cart gets one icon, parked trains included. If a train 
 | Enable | true | Turns the rail map overlay on or off |
 | Always display station labels | true | When off, a name shows only while you point at the station |
 | Default color for undefined rail lines | #404040 | Hex color |
+| Station search radius | 20 | How far, in metres, Rail Maps and plaques look for station and line markers (1 to 60) |
 | Minor station icon, Major station icon, Train icon | empty | Path to your own image |
 
 **Icons:** PNG, square, transparent background, 128 x 128 pixels (64 to 256 works). Keep shapes bold: on the map they are shown at about 20 to 28 pixels. The path can be a full path or relative to `BepInEx/config`. The built-in icons are in the `icons` folder as a starting point.
@@ -56,11 +75,22 @@ Harbor Line = #00A3E0
 
 New rows show up after the next use of a Rail Map. In multiplayer the server's file counts.
 
+## Updating from 0.1.0
+
+Nothing has to be rebuilt. Update the server and every player together.
+
+- Line and station markers get the new signs, turned along the track. Line markers run both ways until you change them.
+- Rail Maps become the 4x4 Rail Map. One that was set to another size goes back to 4x4; build a 2x2 or 8x8 in its place if you want that size.
+- Use a Rail Map once, so that shared colors and ignored tracks appear.
+
 ## Building from source
 
-`dotnet build src -c Release -p:RefDir=<folder>` with a folder that holds these files from your own game and BepInEx: `assembly_valheim.dll`, `assembly_utils.dll`, `assembly_guiutils.dll`, the `UnityEngine*.dll` files, `BepInEx.dll` and `0Harmony.dll`.
+`dotnet build src -c Release -p:RefDir=<folder>` with a folder that holds copies of these files:
 
-Without the game at hand, `refstubs` holds signature-only stand-ins for the Valheim and Unity UI files. Build them with `dotnet build refstubs/valheim -c Release`, then use the DLLs from `refstubs/out` in place of the game's.
+- from `valheim_Data/Managed`: `assembly_valheim.dll`, `assembly_utils.dll`, `assembly_guiutils.dll`, `gui_framework.dll`, `SoftReferenceableAssets.dll`, `Splatform.dll`, `Unity.InputSystem.dll`, `Unity.TextMeshPro.dll`, `netstandard.dll` and the `UnityEngine*.dll` files
+- from `BepInEx/core`: `BepInEx.dll` and `0Harmony.dll`
+
+`python3 tools/make_icons.py assets` draws the built-in icons and the wood texture.
 
 `dotnet run --project tests` runs the map logic tests.
 

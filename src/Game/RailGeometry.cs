@@ -62,6 +62,9 @@ namespace RuneRailsMetroMap
 
         public static P3 ToP3(Vector3 v) => new P3(v.x, v.y, v.z);
 
+        /// <summary>The way a marker calls "forward": along the track, for the usual way of placing it.</summary>
+        public static P3 Forward(Quaternion rotation) => ToP3(rotation * Vector3.forward);
+
         public static P3[] ToWorld(Vector3[] path, Vector3 position, Quaternion rotation)
         {
             var result = new P3[path.Length];

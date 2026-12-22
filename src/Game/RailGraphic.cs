@@ -35,26 +35,70 @@ namespace RuneRailsMetroMap
             vh.Clear();
             if (Map == null) return;
             Rect rect = rectTransform.rect;
-            if (Outline > 0f)
-                foreach (MapLine line in Map.Lines) Draw(vh, rect, line, Width + Outline * 2f, OutlineColor);
+            foreach (MapLine line in Map.Lines)
+            {
+                Path(line);
+                if (Outline > 0f) Draw(vh, rect, Width + Outline * 2f, 0f, OutlineColor);
+            }
             // Tracks without a line go first, so named lines stay on top.
-            foreach (MapLine line in Map.Lines) if (line.Preset < 0) Draw(vh, rect, line, Width, DefaultColor);
-            foreach (MapLine line in Map.Lines) if (line.Preset >= 0) Draw(vh, rect, line, Width, Colors[line.Preset]);
+            foreach (MapLine line in Map.Lines)
+            {
+                if (line.Presets.Length > 0) continue;
+                Path(line);
+                Draw(vh, rect, Width, 0f, DefaultColor);
+            }
+            foreach (MapLine line in Map.Lines)
+            {
+                int count = line.Presets.Length;
+                if (count == 0) continue;
+                Path(line);
+                float stripe = Width / count;
+                for (int i = 0; i < count; i++)
+                    Draw(vh, rect, stripe, (count - 1) * stripe / 2f - i * stripe, Colors[line.Presets[i]]);
+            }
         }
 
-        private void Draw(VertexHelper vh, Rect rect, MapLine line, float width, Color tint)
+        private readonly List<Vector2> _path = new List<Vector2>(), _sides = new List<Vector2>();
+
+        /// <summary>Prepares a line: its points on screen, and at each point the way to its left-hand side.</summary>
+        private void Path(MapLine line)
+        {
+            _path.Clear();
+            _sides.Clear();
+            for (int i = 0; i < line.Points.Count; i++)
+            {
+                Vector2 p = Projection.Apply(line.Points[i].X, line.Points[i].Z);
+                // Skip detail that is smaller than a pixel when zoomed out.
+                if (_path.Count > 0 && (p - _path[_path.Count - 1]).sqrMagnitude < 1f)
+                {
+                    if (i < line.Points.Count - 1 || _path.Count == 1) continue;
+                    _path.RemoveAt(_path.Count - 1);
+                }
+                _path.Add(p);
+            }
+            for (int i = 0; i < _path.Count; i++)
+            {
+                Vector2 before = i > 0 ? (_path[i] - _path[i - 1]).normalized : Vector2.zero;
+                Vector2 after = i + 1 < _path.Count ? (_path[i + 1] - _path[i]).normalized : Vector2.zero;
+                Vector2 along = (before + after).normalized;
+                var side = new Vector2(-along.y, along.x);
+                // In a corner the side line is further away. Limited, or sharp corners would grow spikes.
+                Vector2 single = i > 0 ? before : after;
+                float shrink = Mathf.Abs(Vector2.Dot(side, new Vector2(-single.y, single.x)));
+                _sides.Add(side / Mathf.Max(shrink, 0.5f));
+            }
+        }
+
+        private void Draw(VertexHelper vh, Rect rect, float width, float offset, Color tint)
         {
             Color32 c = tint * color;
             float half = width / 2f;
             Vector2 last = Vector2.zero;
-            for (int i = 0; i < line.Points.Count; i++)
+            for (int i = 0; i < _path.Count; i++)
             {
-                Vector2 p = Projection.Apply(line.Points[i].X, line.Points[i].Z);
-                bool end = i == line.Points.Count - 1;
+                Vector2 p = _path[i] + _sides[i] * offset;
                 if (i > 0)
                 {
-                    // Skip detail that is smaller than a pixel when zoomed out.
-                    if (!end && (p - last).sqrMagnitude < 1f) continue;
                     if (vh.currentVertCount > MaxVertices) return;
                     float x0 = last.x, y0 = last.y, x1 = p.x, y1 = p.y;
                     if (Geometry.Clip(ref x0, ref y0, ref x1, ref y1, rect.xMin, rect.yMin, rect.xMax, rect.yMax))

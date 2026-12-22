@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
+using AssetUtils = Jotunn.Utils.AssetUtils;
 using RuneRailsMetroMap.Core;
 using UnityEngine;
 
@@ -13,6 +14,7 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<bool> Enabled;
         public static ConfigEntry<bool> AlwaysShowLabels;
         public static ConfigEntry<string> DefaultLineColor;
+        public static ConfigEntry<float> StationRadius;
         public static ConfigEntry<string> MinorStationIcon;
         public static ConfigEntry<string> MajorStationIcon;
         public static ConfigEntry<string> TrainIcon;
@@ -30,6 +32,9 @@ namespace RuneRailsMetroMap
                 "Always show station names on the map. When off, a name shows only while you point at its station.");
             DefaultLineColor = config.Bind("General", "Default color for undefined rail lines", "#404040",
                 "Hex color for tracks that no line marker is connected to.");
+            StationRadius = config.Bind("General", "Station search radius", 20f, new ConfigDescription(
+                "How far, in metres, a Rail Map or a Rail Station Name Plaque looks for station and line markers.",
+                new AcceptableValueRange<float>(1f, 60f)));
 
             const string iconHelp = " Leave empty for the built-in icon. PNG, square, transparent background, " +
                                     "128x128 recommended (64 to 256 works). Full path, or a path relative to BepInEx/config.";
@@ -76,6 +81,9 @@ namespace RuneRailsMetroMap
         public static Sprite Major => Get(Settings.MajorStationIcon.Value, "station_major.png");
         public static Sprite Train => Get(Settings.TrainIcon.Value, "train.png");
 
+        public static Sprite Here => Get("", "here.png");
+        public static Sprite Dot => Get("", "dot.png");
+
         public static void Clear() => Cache.Clear();
 
         private static Sprite Get(string custom, string builtIn)
@@ -101,20 +109,32 @@ namespace RuneRailsMetroMap
             return Cache[key] = sprite;
         }
 
-        public static Sprite BuiltIn(string name)
+        public static Sprite BuiltIn(string name) => ToSprite(Read(name));
+
+        /// <summary>A small repeating texture for models, kept blocky like the game's own.</summary>
+        public static Texture2D Surface(string name)
+        {
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            AssetUtils.LoadImage(texture, Read(name));
+            texture.wrapMode = TextureWrapMode.Repeat;
+            texture.filterMode = FilterMode.Point;
+            return texture;
+        }
+
+        private static byte[] Read(string name)
         {
             using (Stream s = typeof(Icons).Assembly.GetManifestResourceStream(name))
             {
                 var data = new MemoryStream();
                 s.CopyTo(data);
-                return ToSprite(data.ToArray());
+                return data.ToArray();
             }
         }
 
         private static Sprite ToSprite(byte[] png)
         {
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-            if (!texture.LoadImage(png)) return null;
+            if (!AssetUtils.LoadImage(texture, png)) return null;
             texture.wrapMode = TextureWrapMode.Clamp;
             texture.filterMode = FilterMode.Trilinear;
             return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));

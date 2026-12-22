@@ -11,9 +11,12 @@ namespace RuneRailsMetroMap
         public float LineWidth, Outline, MinorSize, MajorSize, TrainSize;
         public int FontSize;
         public Color LabelColor;
-        public bool LabelOutline;
+        /// <summary>Drawn around the letters, so names can be read on top of lines and terrain.</summary>
+        public Color LabelOutline;
         /// <summary>False on the small corner map, where names would cover everything.</summary>
         public bool Labels;
+        /// <summary>Longer names get smaller letters. 0 for no limit.</summary>
+        public float MaxLabelWidth;
     }
 
     /// <summary>Lines, stations and trains inside one UI rectangle. Used by the world map and by the Rail Map piece.</summary>
@@ -26,6 +29,7 @@ namespace RuneRailsMetroMap
             public Image Image;
             public Text Label;
             public Vector2 Position;
+            public bool Below;
         }
 
         private readonly RectTransform _root, _stationRoot, _trainRoot, _labelRoot;
@@ -36,7 +40,7 @@ namespace RuneRailsMetroMap
         private Projection _projection;
         private Rect _rect;
         private int _revision = -1;
-        private bool _dirty = true;
+        private bool _dirty = true, _placed;
         private float _light = 1f;
 
         public MapView(Transform parent, MapStyle style)
@@ -53,9 +57,63 @@ namespace RuneRailsMetroMap
             Settings.Changed += MarkDirty;
         }
 
-        public void Dispose() => Settings.Changed -= MarkDirty;
+        public void Dispose()
+        {
+            Settings.Changed -= MarkDirty;
+            if (_root) Object.Destroy(_root.gameObject);
+        }
 
-        public Rect Rect => _root.rect;
+        /// <summary>Goes up when stations or names were made anew, so their sizes may have changed.</summary>
+        public int Version { get; private set; }
+
+        public float TrainSize => _style.TrainSize;
+
+        /// <summary>Draws this directly above another layer.</summary>
+        public void PlaceAfter(Transform other) => _root.SetSiblingIndex(other.GetSiblingIndex() + 1);
+
+        /// <summary>The space each station needs, with its name beside it or below it.</summary>
+        public List<FitItem> StationItems(bool below)
+        {
+            var items = new List<FitItem>();
+            foreach (StationView s in _stations)
+            {
+                float half = s.Icon.sizeDelta.x / 2f, left = half, right = half, down = half, up = half;
+                if (s.Label)
+                {
+                    // A little more for the outline and rounding.
+                    float width = s.Label.preferredWidth + _style.FontSize * 0.4f, line = s.Label.fontSize * 1.4f;
+                    if (below)
+                    {
+                        left = right = Mathf.Max(half, width / 2f);
+                        down = half + line;
+                    }
+                    else
+                    {
+                        right = LabelOffset(s) + width;
+                        down = up = Mathf.Max(half, line / 2f);
+                    }
+                }
+                items.Add(new FitItem(s.Station.Position, left, right, down, up));
+            }
+            return items;
+        }
+
+        /// <summary>For each station, in the order of <see cref="StationItems"/>, whether the name goes below it.</summary>
+        public void PlaceLabels(bool[] below)
+        {
+            for (int i = 0; i < _stations.Count; i++)
+            {
+                StationView s = _stations[i];
+                s.Below = below[i];
+                if (!s.Label) continue;
+                s.Label.rectTransform.pivot = s.Below ? new Vector2(0.5f, 1f) : new Vector2(0f, 0.5f);
+                s.Label.rectTransform.sizeDelta = new Vector2(400f, s.Label.fontSize * 1.4f);
+                s.Label.alignment = s.Below ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+            }
+            _placed = false;
+        }
+
+        private static float LabelOffset(StationView s) => s.Icon.sizeDelta.x * 0.6f;
 
         private void MarkDirty() => _dirty = true;
 
@@ -79,17 +137,9 @@ namespace RuneRailsMetroMap
             if (_root.gameObject.activeSelf != visible) _root.gameObject.SetActive(visible);
             if (!visible) return null;
 
-            bool rebuilt = _dirty || _revision != MapNetwork.Revision;
-            if (rebuilt)
-            {
-                _dirty = false;
-                _revision = MapNetwork.Revision;
-                RailMap map = MapNetwork.Map;
-                _lines.Map = map;
-                _lines.DefaultColor = Settings.DefaultColor;
-                _lines.Colors = map.Presets.ConvertAll(p => Settings.ToColor(p.Color)).ToArray();
-                CreateStations(map);
-            }
+            Prepare();
+            bool rebuilt = !_placed;
+            _placed = true;
 
             bool lightChanged = Mathf.Abs(light - _light) > 0.01f;
             if (lightChanged) _light = light;
@@ -97,7 +147,13 @@ namespace RuneRailsMetroMap
             if (rebuilt || lightChanged)
             {
                 _lines.color = tint;
-                foreach (StationView s in _stations) s.Image.color = tint;
+                foreach (StationView s in _stations)
+                {
+                    s.Image.color = tint;
+                    if (!s.Label) continue;
+                    s.Label.color = _style.LabelColor * tint;
+                    s.Label.GetComponent<Outline>().effectColor = _style.LabelOutline * tint;
+                }
             }
 
             Rect rect = _root.rect;
@@ -112,6 +168,20 @@ namespace RuneRailsMetroMap
 
             UpdateTrains(rect, tint);
             return UpdateLabels(pointer);
+        }
+
+        /// <summary>Takes over a changed map. Called by <see cref="Update"/> too.</summary>
+        public void Prepare()
+        {
+            if (!_dirty && _revision == MapNetwork.Revision) return;
+            _dirty = _placed = false;
+            _revision = MapNetwork.Revision;
+            Version++;
+            RailMap map = MapNetwork.Map;
+            _lines.Map = map;
+            _lines.DefaultColor = Settings.DefaultColor;
+            _lines.Colors = map.Presets.ConvertAll(p => Settings.ToColor(p.Color)).ToArray();
+            CreateStations(map);
         }
 
         private void CreateStations(RailMap map)
@@ -147,22 +217,19 @@ namespace RuneRailsMetroMap
 
         private Text CreateLabel(string text, bool major)
         {
-            var label = new GameObject("Label", typeof(RectTransform)).AddComponent<Text>();
-            label.gameObject.layer = _labelRoot.gameObject.layer;
-            label.rectTransform.SetParent(_labelRoot, false);
+            int size = major ? Mathf.RoundToInt(_style.FontSize * 1.2f) : _style.FontSize;
+            Text label = WorldUi.Text("Label", _labelRoot, size, TextAnchor.MiddleLeft);
             label.rectTransform.pivot = new Vector2(0f, 0.5f);
             label.rectTransform.sizeDelta = new Vector2(400f, _style.FontSize * 2f);
-            label.font = GUIManager.Instance.AveriaSerifBold;
-            label.fontSize = major ? Mathf.RoundToInt(_style.FontSize * 1.2f) : _style.FontSize;
-            label.alignment = TextAnchor.MiddleLeft;
             label.horizontalOverflow = HorizontalWrapMode.Overflow;
             label.verticalOverflow = VerticalWrapMode.Overflow;
-            // Names come from players, so no markup.
-            label.supportRichText = false;
-            label.raycastTarget = false;
             label.color = _style.LabelColor;
             label.text = text;
-            if (_style.LabelOutline) label.gameObject.AddComponent<Outline>().effectColor = Color.black;
+            if (_style.MaxLabelWidth > 0f && label.preferredWidth > _style.MaxLabelWidth)
+                label.fontSize = Mathf.Max(10, Mathf.FloorToInt(size * _style.MaxLabelWidth / label.preferredWidth));
+            var outline = label.gameObject.AddComponent<Outline>();
+            outline.effectColor = _style.LabelOutline;
+            outline.effectDistance = new Vector2(1f, -1f) * (_style.FontSize / 16f);
             return label;
         }
 
@@ -172,7 +239,9 @@ namespace RuneRailsMetroMap
             bool inside = _rect.Contains(s.Position);
             s.Icon.gameObject.SetActive(inside);
             s.Icon.localPosition = s.Position;
-            if (s.Label) s.Label.rectTransform.localPosition = s.Position + new Vector2(s.Icon.sizeDelta.x * 0.6f, 0f);
+            if (!s.Label) return;
+            Vector2 offset = s.Below ? new Vector2(0f, -s.Icon.sizeDelta.y / 2f) : new Vector2(LabelOffset(s), 0f);
+            s.Label.rectTransform.localPosition = s.Position + offset;
         }
 
         private void UpdateTrains(Rect rect, Color tint)

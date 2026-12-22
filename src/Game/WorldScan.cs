@@ -13,6 +13,7 @@ namespace RuneRailsMetroMap
     {
         private static readonly int LineMarkerHash = MapPieces.LineMarkerName.GetStableHashCode();
         private static readonly int StationMarkerHash = MapPieces.StationMarkerName.GetStableHashCode();
+        private static readonly int IgnoreMarkerHash = MapPieces.IgnoreMarkerName.GetStableHashCode();
 
         public static RailMap Run(List<LinePreset> presets, out string message)
         {
@@ -20,6 +21,7 @@ namespace RuneRailsMetroMap
             var builder = new RailMapBuilder();
             var lines = new List<LineMarkerInput>();
             var stations = new List<StationInput>();
+            var ignore = new List<P3>();
             int tracks = 0;
 
             foreach (ZDO zdo in ZDOMan.instance.m_objectsByID.Values)
@@ -29,7 +31,13 @@ namespace RuneRailsMetroMap
                 {
                     string line = zdo.GetString(LineMarker.LineKey);
                     if (line.Length == 0 && presets.Count > 0) line = presets[0].Name;
-                    lines.Add(new LineMarkerInput { Line = line, Position = RailGeometry.ToP3(zdo.GetPosition()) });
+                    lines.Add(new LineMarkerInput
+                    {
+                        Line = line,
+                        Position = RailGeometry.ToP3(zdo.GetPosition()),
+                        Forward = RailGeometry.Forward(zdo.GetRotation()),
+                        Direction = LineMarker.DirectionOf(zdo)
+                    });
                 }
                 else if (prefab == StationMarkerHash)
                 {
@@ -40,6 +48,10 @@ namespace RuneRailsMetroMap
                         Position = RailGeometry.ToP3(zdo.GetPosition())
                     });
                 }
+                else if (prefab == IgnoreMarkerHash)
+                {
+                    ignore.Add(RailGeometry.ToP3(zdo.GetPosition()));
+                }
                 else
                 {
                     Vector3[][] shape = RailGeometry.Get(prefab);
@@ -47,15 +59,16 @@ namespace RuneRailsMetroMap
                     tracks++;
                     Vector3 position = zdo.GetPosition();
                     Quaternion rotation = zdo.GetRotation();
-                    foreach (Vector3[] path in shape) builder.AddPath(RailGeometry.ToWorld(path, position, rotation));
+                    builder.AddPiece(System.Array.ConvertAll(shape, path => RailGeometry.ToWorld(path, position, rotation)));
                 }
             }
 
-            BuildResult result = builder.Build(presets, lines, stations);
-            message = $"$rrmm_msg_done\n{tracks} $rrmm_tracks, {stations.Count} $rrmm_stations";
-            int loose = result.LooseLineMarkers + result.LooseStations;
+            BuildResult result = builder.Build(presets, lines, stations, ignore);
+            message = $"$rrmm_msg_done\n{tracks - result.IgnoredPieces} $rrmm_tracks, {stations.Count} $rrmm_stations";
+            int loose = result.LooseLineMarkers + result.LooseStations + result.LooseIgnoreMarkers;
             if (loose > 0) message += $"\n{loose} $rrmm_loose_markers";
-            Plugin.Log.LogInfo($"Rail map: {tracks} tracks, {lines.Count} line markers, {stations.Count} stations, " +
+            if (result.IgnoredPieces > 0) message += $"\n{result.IgnoredPieces} $rrmm_ignored";
+            Plugin.Log.LogInfo($"Rail map: {tracks} tracks, {result.IgnoredPieces} ignored, {lines.Count} line markers, {stations.Count} stations, " +
                                $"{loose} loose markers, {watch.ElapsedMilliseconds} ms.");
             return result.Map;
         }
@@ -73,6 +86,8 @@ namespace RuneRailsMetroMap
             "RailBalistaWagon_bal".GetStableHashCode()
         };
         private static readonly int PowerCartHash = PowerCart.GetStableHashCode();
+        /// <summary>How far the middle of a cart may be from a track and still be on it.</summary>
+        private const float OnTrack = 1.5f;
         private static readonly List<ZDO> Carts = new List<ZDO>();
         private static float _timer;
 
@@ -93,6 +108,14 @@ namespace RuneRailsMetroMap
                 if (CartHashes.Contains(zdo.GetPrefab())) Carts.Add(zdo);
         }
 
+        private static bool IsIgnored(Vector3 position)
+        {
+            P3 p = RailGeometry.ToP3(position);
+            foreach (P3[] path in MapNetwork.Map.Ignored)
+                if (Geometry.ClosestOnPath(path, p, out _, out _) <= OnTrack) return true;
+            return false;
+        }
+
         public static List<KeyValuePair<ZDOID, Vector3>> Current()
         {
             // Removed objects are recycled by the game for new ones, so check the type again.
@@ -107,7 +130,7 @@ namespace RuneRailsMetroMap
                     Front = z.GetString("hl_front_cart_id"),
                     Back = z.GetString("hl_back_cart_id"),
                     ActiveEngine = z.GetString("hl_active_engine_id"),
-                    Powered = z.GetPrefab() == PowerCartHash,
+                    Powered = z.GetPrefab() == PowerCartHash && !IsIgnored(z.GetPosition()),
                     Key = z.m_uid.ToString()
                 };
                 inputs.Add(input);

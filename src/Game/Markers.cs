@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace RuneRailsMetroMap
 {
-    /// <summary>Shared behaviour of the two pieces that attach to a track.</summary>
+    /// <summary>Shared behaviour of the pieces that attach to a track.</summary>
     public abstract class TrackMarker : MonoBehaviour, Hoverable, Interactable
     {
         protected ZNetView View;
@@ -25,7 +25,7 @@ namespace RuneRailsMetroMap
 
         protected bool HasAccess(bool flash) => PrivateArea.CheckAccess(transform.position, 0f, flash, false);
 
-        protected static bool IsAlt(bool alt) =>
+        internal static bool IsAlt(bool alt) =>
             alt || ZInput.GetKey(KeyCode.LeftAlt) || ZInput.GetKey(KeyCode.RightAlt);
 
         protected string AttachWarning()
@@ -47,16 +47,54 @@ namespace RuneRailsMetroMap
 
     public sealed class LineMarker : TrackMarker
     {
-        public const string DiscName = "Disc";
+        public const string DotName = "Dot", ForwardName = "ArrowForward", BackwardName = "ArrowBackward";
         public static readonly int LineKey = "rrmm_line".GetStableHashCode();
+        private static readonly int DirectionKey = "rrmm_line_direction".GetStableHashCode();
 
-        private Material _disc;
-        private string _shown;
+        /// <summary>All line markers around the player.</summary>
+        public static readonly List<LineMarker> All = new List<LineMarker>();
+
+        private Material _dot;
+        private GameObject _forward, _backward;
 
         protected override void Awake()
         {
+            _dot = transform.Find("New/" + DotName).GetComponent<MeshRenderer>().material;
+            _forward = transform.Find("New/" + ForwardName).gameObject;
+            _backward = transform.Find("New/" + BackwardName).gameObject;
             base.Awake();
-            _disc = transform.Find("New/" + DiscName).GetComponent<MeshRenderer>().material;
+            if (View != null && View.GetZDO() != null) All.Add(this);
+        }
+
+        private void OnDestroy()
+        {
+            All.Remove(this);
+            Destroy(_dot);
+        }
+
+        /// <summary>Markers from before there were directions have none saved. They keep running both ways.</summary>
+        public static LineDirection DirectionOf(ZDO zdo)
+        {
+            var direction = (LineDirection)zdo.GetInt(DirectionKey) & LineDirection.Both;
+            return direction == 0 ? LineDirection.Both : direction;
+        }
+
+        /// <summary>The direction that is to the left for someone looking at the sign from where the player stands.</summary>
+        private LineDirection Left()
+        {
+            Player player = Player.m_localPlayer;
+            bool fromTrack = player == null || transform.InverseTransformPoint(player.transform.position).x < MapPieces.PostOffset;
+            return fromTrack ? LineDirection.Forward : LineDirection.Backward;
+        }
+
+        public Color Color
+        {
+            get
+            {
+                string line = View.IsValid() ? Line : "";
+                LinePreset preset = MapNetwork.Presets.Find(p => p.Name == line);
+                return preset != null ? Settings.ToColor(preset.Color) : Settings.DefaultColor;
+            }
         }
 
         private string Line
@@ -73,12 +111,10 @@ namespace RuneRailsMetroMap
             if (!View.IsValid()) return;
             // Store the starting line, so it survives a later reorder of the list.
             if (View.IsOwner() && View.GetZDO().GetString(LineKey).Length == 0) View.GetZDO().Set(LineKey, Line);
-            string line = Line;
-            LinePreset preset = MapNetwork.Presets.Find(p => p.Name == line);
-            string key = line + (preset?.Color ?? -1);
-            if (key == _shown) return;
-            _shown = key;
-            _disc.color = preset != null ? Settings.ToColor(preset.Color) : Settings.DefaultColor;
+            LineDirection direction = DirectionOf(View.GetZDO());
+            _forward.SetActive((direction & LineDirection.Forward) != 0);
+            _backward.SetActive((direction & LineDirection.Backward) != 0);
+            _dot.color = Color;
         }
 
         public override string GetHoverName() => "$rrmm_piece_line";
@@ -89,13 +125,27 @@ namespace RuneRailsMetroMap
             string line = Line;
             int index = MapNetwork.Presets.FindIndex(p => p.Name == line);
             string color = index < 0 ? "white" : "#" + MapNetwork.Presets[index].Color.ToString("X6");
-            return Localization.instance.Localize("$rrmm_piece_line: <color=" + color + ">" + line + "</color>" +
-                "\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_line_next" + AttachWarning());
+            LineDirection direction = DirectionOf(View.GetZDO());
+            string runs = direction == LineDirection.Both ? "$rrmm_line_both"
+                : direction == Left() ? "$rrmm_line_left" : "$rrmm_line_right";
+            return Localization.instance.Localize("$rrmm_piece_line: <color=" + color + ">" + line + "</color>\n" + runs +
+                "\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_line_next" +
+                "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_line_direction" + AttachWarning());
         }
 
         public override bool Interact(Humanoid user, bool hold, bool alt)
         {
             if (hold || !View.IsValid() || !HasAccess(true)) return false;
+            if (IsAlt(alt))
+            {
+                // Both, left, right, and both again.
+                LineDirection now = DirectionOf(View.GetZDO()), left = Left();
+                LineDirection then = now == LineDirection.Both ? left : now == left ? LineDirection.Both & ~left : LineDirection.Both;
+                View.ClaimOwnership();
+                View.GetZDO().Set(DirectionKey, (int)then);
+                Refresh();
+                return true;
+            }
             List<LinePreset> presets = MapNetwork.Presets;
             if (presets.Count == 0) return false;
             string line = Line;
@@ -109,48 +159,42 @@ namespace RuneRailsMetroMap
 
     public sealed class StationMarker : TrackMarker, TextReceiver
     {
-        public const string MajorName = "Major";
+        /// <summary>The white part of the sign, in metres.</summary>
+        public const float PlateWidth = 1.5f, PlateHeight = 0.4f, PlateDepth = 0.184f, PlateCenter = 2f;
         public static readonly int NameKey = "rrmm_station_name".GetStableHashCode();
         public static readonly int MajorKey = "rrmm_station_major".GetStableHashCode();
         private const int MaxNameLength = 40;
 
+        /// <summary>All station markers around the player.</summary>
+        public static readonly List<StationMarker> All = new List<StationMarker>();
+
         private readonly List<Text> _plates = new List<Text>();
-        private GameObject _major, _majorCenter;
 
         protected override void Awake()
         {
-            _major = transform.Find("New/" + MajorName).gameObject;
-            _majorCenter = transform.Find("New/" + MajorName + "Center").gameObject;
             if (!GUIManager.IsHeadless())
             {
-                Transform plate = transform.Find("New/NamePlate");
-                _plates.Add(Plate(plate, 0f));
-                _plates.Add(Plate(plate, 180f));
+                _plates.Add(Plate(Vector3.right));
+                _plates.Add(Plate(Vector3.left));
             }
             base.Awake();
+            if (View != null && View.GetZDO() != null) All.Add(this);
         }
 
-        private Text Plate(Transform plate, float angle)
+        private void OnDestroy() => All.Remove(this);
+
+        /// <summary>The name on one side of the sign.</summary>
+        private Text Plate(Vector3 side)
         {
-            var canvas = new GameObject("Name", typeof(RectTransform)).AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.WorldSpace;
-            Transform t = canvas.transform;
-            t.SetParent(plate.parent, false);
-            Quaternion turn = Quaternion.Euler(0f, angle, 0f);
-            t.localRotation = turn;
-            t.localPosition = plate.localPosition + turn * new Vector3(0f, 0f, -0.09f);
-            t.localScale = Vector3.one * 0.004f;
-            ((RectTransform)t).sizeDelta = new Vector2(310f, 66f);
-            var text = new GameObject("Text", typeof(RectTransform)).AddComponent<Text>();
-            text.rectTransform.SetParent(t, false);
-            text.rectTransform.sizeDelta = ((RectTransform)t).sizeDelta;
-            text.font = GUIManager.Instance.AveriaSerifBold;
+            const float unitsPerMetre = 300f;
+            RectTransform canvas = WorldUi.Canvas("Name", transform, new Vector2(PlateWidth, PlateHeight) * unitsPerMetre, unitsPerMetre);
+            canvas.localPosition = new Vector3(MapPieces.PostOffset, PlateCenter, 0f) + side * (PlateDepth / 2f + 0.004f);
+            // UI is read looking along its forward direction.
+            canvas.localRotation = Quaternion.LookRotation(-side);
+            Text text = WorldUi.Text("Text", canvas, 64, TextAnchor.MiddleCenter);
+            WorldUi.Place(text.rectTransform, Vector2.zero, canvas.sizeDelta - new Vector2(24f, 12f));
+            WorldUi.FitText(text, 18, 64);
             text.color = Color.black;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = 12;
-            text.resizeTextMaxSize = 44;
-            text.supportRichText = false;
             return text;
         }
 
@@ -161,8 +205,6 @@ namespace RuneRailsMetroMap
             if (!View.IsValid()) return;
             string station = GetText();
             foreach (Text plate in _plates) if (plate.text != station) plate.text = station;
-            _major.SetActive(IsMajor);
-            _majorCenter.SetActive(IsMajor);
         }
 
         public override string GetHoverName() => "$rrmm_piece_station";
@@ -208,5 +250,15 @@ namespace RuneRailsMetroMap
             View.GetZDO().Set(NameKey, text);
             Refresh();
         }
+    }
+
+    /// <summary>Its attached tracks are left off the map. The work is done in <see cref="WorldScan"/>.</summary>
+    public sealed class IgnoreMarker : TrackMarker
+    {
+        protected override void Refresh() { }
+        public override string GetHoverName() => "$rrmm_piece_ignore";
+        public override string GetHoverText() =>
+            View.IsValid() ? Localization.instance.Localize("$rrmm_piece_ignore\n$rrmm_ignore_help" + AttachWarning()) : "";
+        public override bool Interact(Humanoid user, bool hold, bool alt) => false;
     }
 }

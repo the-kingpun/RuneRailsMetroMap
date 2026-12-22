@@ -16,8 +16,11 @@ namespace RuneRailsMetroMap.Core
 
     public sealed class MapLine
     {
-        /// <summary>Index into <see cref="RailMap.Presets"/>, or -1 for a track without a line.</summary>
-        public int Preset;
+        /// <summary>
+        /// Indexes into <see cref="RailMap.Presets"/>, empty for a track without a line. Several lines share the width,
+        /// from left to right in the direction of <see cref="Points"/>.
+        /// </summary>
+        public int[] Presets = new int[0];
         public List<P2> Points;
     }
 
@@ -31,12 +34,14 @@ namespace RuneRailsMetroMap.Core
     /// <summary>The finished map: what is saved on the server and sent to every player.</summary>
     public sealed class RailMap
     {
-        private const int FormatVersion = 1;
+        private const int FormatVersion = 2;
         private const int MaxCount = 1000000;
 
         public List<LinePreset> Presets = new List<LinePreset>();
         public List<MapLine> Lines = new List<MapLine>();
         public List<MapStation> Stations = new List<MapStation>();
+        /// <summary>Tracks left off the map. Trains on them are left off too.</summary>
+        public List<P3[]> Ignored = new List<P3[]>();
 
         public byte[] Serialize()
         {
@@ -50,7 +55,8 @@ namespace RuneRailsMetroMap.Core
                     w.Write(Lines.Count);
                     foreach (var l in Lines)
                     {
-                        w.Write(l.Preset);
+                        w.Write(l.Presets.Length);
+                        foreach (int preset in l.Presets) w.Write(preset);
                         w.Write(l.Points.Count);
                         foreach (var p in l.Points) { w.Write(p.X); w.Write(p.Z); }
                     }
@@ -58,6 +64,12 @@ namespace RuneRailsMetroMap.Core
                     foreach (var s in Stations)
                     {
                         w.Write(s.Name); w.Write(s.Major); w.Write(s.Position.X); w.Write(s.Position.Z);
+                    }
+                    w.Write(Ignored.Count);
+                    foreach (var path in Ignored)
+                    {
+                        w.Write(path.Length);
+                        foreach (var p in path) { w.Write(p.X); w.Write(p.Y); w.Write(p.Z); }
                     }
                 }
                 return ms.ToArray();
@@ -70,12 +82,15 @@ namespace RuneRailsMetroMap.Core
             using (var r = new BinaryReader(new GZipStream(new MemoryStream(data), CompressionMode.Decompress), Encoding.UTF8))
             {
                 int version = r.ReadInt32();
-                if (version != FormatVersion) throw new InvalidDataException("Unknown rail map version " + version);
+                if (version < 1 || version > FormatVersion) throw new InvalidDataException("Unknown rail map version " + version);
                 for (int i = 0, n = Count(r); i < n; i++) map.Presets.Add(new LinePreset(r.ReadString(), r.ReadInt32()));
                 for (int i = 0, n = Count(r); i < n; i++)
                 {
-                    var line = new MapLine { Preset = r.ReadInt32(), Points = new List<P2>() };
-                    if (line.Preset >= map.Presets.Count) line.Preset = -1;
+                    var line = new MapLine { Points = new List<P2>() };
+                    // Version 1 had exactly one line per track, or -1.
+                    var presets = new int[version == 1 ? 1 : Count(r)];
+                    for (int k = 0; k < presets.Length; k++) presets[k] = r.ReadInt32();
+                    line.Presets = Array.FindAll(presets, p => p >= 0 && p < map.Presets.Count);
                     for (int k = 0, m = Count(r); k < m; k++) line.Points.Add(new P2(r.ReadSingle(), r.ReadSingle()));
                     map.Lines.Add(line);
                 }
@@ -84,6 +99,13 @@ namespace RuneRailsMetroMap.Core
                     {
                         Name = r.ReadString(), Major = r.ReadBoolean(), Position = new P2(r.ReadSingle(), r.ReadSingle())
                     });
+                if (version == 1) return map;
+                for (int i = 0, n = Count(r); i < n; i++)
+                {
+                    var path = new P3[Count(r)];
+                    for (int k = 0; k < path.Length; k++) path[k] = new P3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    map.Ignored.Add(path);
+                }
             }
             return map;
         }

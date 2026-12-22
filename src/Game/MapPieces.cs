@@ -6,15 +6,32 @@ using UnityEngine;
 
 namespace RuneRailsMetroMap
 {
-    /// <summary>Builds the three hammer pieces out of simple shapes and vanilla wood, so no asset bundle is needed.</summary>
+    /// <summary>Builds the hammer pieces out of simple shapes, so no asset bundle is needed.</summary>
     internal static class MapPieces
     {
         public const string LineMarkerName = "rrmm_line_marker";
         public const string StationMarkerName = "rrmm_station_marker";
-        public const string RailMapName = "rrmm_rail_map";
+        public const string IgnoreMarkerName = "rrmm_ignore_marker";
+        /// <summary>The 4x4 map. It had this name before there were other sizes, and placed maps depend on it.</summary>
+        private const string RailMapName = "rrmm_rail_map";
+        private const string SmallRailMapName = "rrmm_rail_map_2";
+        private const string LargeRailMapName = "rrmm_rail_map_8";
+        private const string PlaqueName = "rrmm_name_plaque";
 
         /// <summary>Distance from the middle of the track to the sign post, so trains pass beside it.</summary>
-        private const float PostOffset = 1.5f;
+        public const float PostOffset = 1.5f;
+        private const float PostRadius = 0.065f;
+        private const float SignDepth = 0.16f;
+        /// <summary>Writing and symbols stand out from the wood by this much on both sides.</summary>
+        private const float Raised = 0.012f;
+
+        /// <summary>Thickness of maps and plaques: a little less than a wood pole, so poles frame them.</summary>
+        public static float BoardDepth { get; private set; } = 0.25f;
+        /// <summary>Space along the edge of maps and plaques that a frame of poles or beams may cover.</summary>
+        public static float FrameMargin { get; private set; } = 0.3f;
+
+        private static readonly List<string> Names = new List<string>();
+        private static Material _wood;
 
         public static void Register()
         {
@@ -27,20 +44,39 @@ namespace RuneRailsMetroMap
         {
             PrefabManager.OnVanillaPrefabsAvailable -= Create;
 
-            GameObject line = Clone(LineMarkerName, "wood_pole", out Material wood);
-            BuildLineMarker(line, wood);
+            MeasurePole();
+
+            GameObject line = Clone(LineMarkerName, "wood_pole");
+            BuildLineMarker(line);
             line.AddComponent<LineMarker>();
-            Add(line, "line", "piece_line.png", Need("FineWood", 2), Need("BronzeNails", 2));
+            Add(line, "line", "piece_line.png", true, Need("FineWood", 2), Need("BronzeNails", 2));
 
-            GameObject station = Clone(StationMarkerName, "wood_pole", out wood);
-            BuildStationMarker(station, wood);
+            GameObject station = Clone(StationMarkerName, "wood_pole");
+            BuildStationMarker(station);
             station.AddComponent<StationMarker>();
-            Add(station, "station", "piece_station.png", Need("FineWood", 4), Need("BronzeNails", 4));
+            Add(station, "station", "piece_station.png", true, Need("FineWood", 4), Need("BronzeNails", 4));
 
-            GameObject map = Clone(RailMapName, "woodwall", out wood);
-            BuildRailMap(map, wood);
-            map.AddComponent<RailMapBoard>();
-            Add(map, "map", "piece_map.png", Need("FineWood", 10), Need("BronzeNails", 10), Need("DeerHide", 4));
+            GameObject ignore = Clone(IgnoreMarkerName, "wood_pole");
+            BuildIgnoreMarker(ignore);
+            ignore.AddComponent<IgnoreMarker>();
+            Add(ignore, "ignore", "piece_ignore.png", true, Need("FineWood", 1), Need("BronzeNails", 1));
+
+            foreach (var map in new[]
+                     {
+                         new { Name = SmallRailMapName, Size = 2, Wood = 4, Nails = 4, Hide = 1 },
+                         new { Name = RailMapName, Size = 4, Wood = 10, Nails = 10, Hide = 4 },
+                         new { Name = LargeRailMapName, Size = 8, Wood = 20, Nails = 20, Hide = 10 }
+                     })
+            {
+                GameObject board = Clone(map.Name, "woodwall");
+                BuildBoard<RailMapBoard>(board, map.Size, map.Size);
+                Add(board, "map" + map.Size, "piece_map" + map.Size + ".png", false,
+                    Need("FineWood", map.Wood), Need("BronzeNails", map.Nails), Need("DeerHide", map.Hide));
+            }
+
+            GameObject plaque = Clone(PlaqueName, "woodwall");
+            BuildBoard<NamePlaque>(plaque, 4f, 1f);
+            Add(plaque, "plaque", "piece_plaque.png", false, Need("FineWood", 4), Need("BronzeNails", 4), Need("DeerHide", 1));
         }
 
         /// <summary>Rune Rails has its own hammer. Offer the pieces there too.</summary>
@@ -53,7 +89,7 @@ namespace RuneRailsMetroMap
                 Plugin.Log.LogWarning("Railway Hammer not found. The rail map pieces are only in the normal Hammer.");
                 return;
             }
-            foreach (string name in new[] { LineMarkerName, StationMarkerName, RailMapName })
+            foreach (string name in Names)
             {
                 GameObject piece = ZNetScene.instance.GetPrefab(name);
                 if (piece != null && !table.m_pieces.Contains(piece)) table.m_pieces.Add(piece);
@@ -62,7 +98,7 @@ namespace RuneRailsMetroMap
 
         private static RequirementConfig Need(string item, int amount) => new RequirementConfig(item, amount, 0, true);
 
-        private static void Add(GameObject prefab, string token, string icon, params RequirementConfig[] requirements)
+        private static void Add(GameObject prefab, string token, string icon, bool marker, params RequirementConfig[] requirements)
         {
             var config = new PieceConfig
             {
@@ -75,15 +111,17 @@ namespace RuneRailsMetroMap
                 Requirements = requirements
             };
             PieceManager.Instance.AddPiece(new CustomPiece(prefab, false, config));
+            Names.Add(prefab.name);
             // Jotunn puts pieces on the solid layer. Markers must not block trains or players.
-            if (token != "map") prefab.layer = LayerMask.NameToLayer("piece_nonsolid");
+            if (marker) prefab.layer = LayerMask.NameToLayer("piece_nonsolid");
         }
 
         /// <summary>Copies a vanilla piece for its build, damage and network behaviour, and strips its looks.</summary>
-        private static GameObject Clone(string name, string source, out Material wood)
+        private static GameObject Clone(string name, string source)
         {
             GameObject prefab = PrefabManager.Instance.CreateClonedPrefab(name, source);
-            wood = prefab.GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
+            if (_wood == null)
+                _wood = Surface(prefab.GetComponentInChildren<MeshRenderer>(true).sharedMaterial, Icons.Surface("wood.png"), Color.white);
             for (int i = prefab.transform.childCount - 1; i >= 0; i--)
                 Object.DestroyImmediate(prefab.transform.GetChild(i).gameObject);
             foreach (Component c in prefab.GetComponents<Component>())
@@ -104,25 +142,50 @@ namespace RuneRailsMetroMap
 
         private static Transform Looks(GameObject prefab) => prefab.transform.Find("New");
 
-        private static GameObject Shape(Transform parent, PrimitiveType type, string name, Material material,
-            Vector3 position, Vector3 size, Vector3 angles = default)
+        /// <summary>
+        /// A material with the game's own piece shader, so light, rain and snow work, but with everything that bends or
+        /// recolors the surface turned off.
+        /// </summary>
+        private static Material Surface(Material source, Texture texture, Color color)
         {
-            GameObject shape = GameObject.CreatePrimitive(type);
-            shape.name = name;
-            shape.layer = parent.gameObject.layer;
-            Object.DestroyImmediate(shape.GetComponent<Collider>());
-            shape.transform.SetParent(parent, false);
-            shape.transform.localPosition = position;
-            shape.transform.localEulerAngles = angles;
-            shape.transform.localScale = size;
-            shape.GetComponent<MeshRenderer>().sharedMaterial = material;
-            return shape;
+            var material = new Material(source) { shaderKeywords = new string[0] };
+            foreach (string name in new[] { "_BumpMap", "_MetallicTex", "_MetallicGlossMap", "_EmissionMap" })
+                if (material.HasProperty(name)) material.SetTexture(name, null);
+            foreach (string name in new[]
+                     {
+                         "_RippleDistance", "_ValueNoise", "_ValueNoiseVertex", "_TriplanarMap", "_Metallic",
+                         "_MetallicAlphaGloss", "_MossAlpha"
+                     })
+                if (material.HasProperty(name)) material.SetFloat(name, 0f);
+            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.1f);
+            if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.black);
+            material.mainTexture = texture;
+            material.mainTextureScale = Vector2.one;
+            material.mainTextureOffset = Vector2.zero;
+            material.color = color;
+            return material;
         }
 
-        private static Material Plain(Material source, Color color)
+        private static Material Plain(float r, float g, float b) => Surface(_wood, Texture2D.whiteTexture, new Color(r, g, b));
+
+        private static void MeasurePole()
         {
-            var material = new Material(source) { mainTexture = Texture2D.whiteTexture, color = color };
-            return material;
+            GameObject pole = PrefabManager.Instance.GetPrefab("wood_pole");
+            float width = 0f;
+            foreach (MeshFilter filter in pole.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (filter.sharedMesh == null) continue;
+                Vector3 size = filter.sharedMesh.bounds.size;
+                // The pole is the long way up, whichever way its model lies.
+                float longest = Mathf.Max(size.x, size.y, size.z), shortest = Mathf.Min(size.x, size.y, size.z);
+                width = (size.x + size.y + size.z - longest - shortest) * filter.transform.lossyScale.x;
+                break;
+            }
+            // Outside this range the model is not what it was when this was written.
+            if (width < 0.15f || width > 0.6f) width = 0.3f;
+            BoardDepth = width * 0.85f;
+            FrameMargin = Mathf.Max(0.25f, width / 2f + 0.1f);
+            Plugin.Log.LogInfo($"Wood pole {width:0.00} m, boards {BoardDepth:0.00} m, frame margin {FrameMargin:0.00} m.");
         }
 
         private static void Collider(GameObject prefab, Vector3 center, Vector3 size)
@@ -140,55 +203,78 @@ namespace RuneRailsMetroMap
             snap.SetActive(false);
         }
 
-        /// <summary>Clamp on the track, arm to the side and an upright post.</summary>
-        private static void Post(GameObject prefab, Material wood, float height)
+        /// <summary>
+        /// A pole beside the track. It goes a little below the rails, because the ground there is often lower. The sign
+        /// faces the track, so its plane runs along the direction of travel.
+        /// </summary>
+        private static Transform Post(GameObject prefab, float height, float signWidth, float signTop)
         {
+            const float below = 0.5f;
             Transform looks = Looks(prefab);
-            Shape(looks, PrimitiveType.Cube, "Clamp", wood, new Vector3(0f, 0.03f, 0f), new Vector3(0.3f, 0.06f, 0.2f));
-            Shape(looks, PrimitiveType.Cube, "Arm", wood, new Vector3(PostOffset / 2f, 0.03f, 0f), new Vector3(PostOffset, 0.06f, 0.1f));
-            Shape(looks, PrimitiveType.Cube, "Post", wood, new Vector3(PostOffset, height / 2f, 0f), new Vector3(0.12f, height, 0.12f));
-            Collider(prefab, new Vector3(PostOffset, height / 2f + 0.2f, 0f), new Vector3(0.7f, height + 0.4f, 0.25f));
+            new ShapeMesh().Pole(new Vector3(PostOffset, -below, 0f), PostRadius, height + below).Build(looks, "Post", _wood);
+            Collider(prefab, new Vector3(PostOffset, signTop / 2f, 0f), new Vector3(0.25f, signTop, signWidth));
             SnapPoint(prefab, Vector3.zero);
+            return looks;
         }
 
-        private static void BuildLineMarker(GameObject prefab, Material wood)
+        private static void BuildLineMarker(GameObject prefab)
         {
-            Post(prefab, wood, 1.5f);
-            Transform looks = Looks(prefab);
-            var center = new Vector3(PostOffset, 1.6f, 0f);
-            var facing = new Vector3(90f, 0f, 0f);
-            Shape(looks, PrimitiveType.Cylinder, "Rim", wood, center, new Vector3(0.6f, 0.07f, 0.6f), facing);
-            Shape(looks, PrimitiveType.Cylinder, LineMarker.DiscName, Plain(wood, Color.gray), center,
-                new Vector3(0.5f, 0.08f, 0.5f), facing);
+            const float radius = 0.45f, height = 1.9f;
+            Transform looks = Post(prefab, height - radius + 0.05f, radius * 2f, height + radius);
+            var center = new Vector3(PostOffset, height, 0f);
+            new ShapeMesh().Disc(center, radius, SignDepth).Build(looks, "Sign", _wood);
+            // These go right through the sign, so both sides show the same thing.
+            float depth = SignDepth + Raised * 2f;
+            new ShapeMesh().Disc(center + Vector3.up * 0.1f, 0.24f, depth).Build(looks, LineMarker.DotName, Plain(0.5f, 0.5f, 0.5f));
+            Material dark = Plain(0.07f, 0.06f, 0.05f);
+            foreach (int way in new[] { 1, -1 })
+            {
+                Vector3 arrow = center + new Vector3(0f, -0.26f, way * 0.04f);
+                new ShapeMesh()
+                    .Plate(arrow, depth, new Vector2(0f, 0.025f), new Vector2(way * 0.09f, 0.025f), new Vector2(way * 0.09f, -0.025f), new Vector2(0f, -0.025f))
+                    .Plate(arrow, depth, new Vector2(way * 0.09f, 0.075f), new Vector2(way * 0.19f, 0f), new Vector2(way * 0.09f, -0.075f))
+                    .Build(looks, way > 0 ? LineMarker.ForwardName : LineMarker.BackwardName, dark);
+            }
         }
 
-        private static void BuildStationMarker(GameObject prefab, Material wood)
+        private static void BuildStationMarker(GameObject prefab)
         {
-            Post(prefab, wood, 2.1f);
-            Transform looks = Looks(prefab);
-            var center = new Vector3(PostOffset, 2.3f, 0f);
-            var facing = new Vector3(90f, 0f, 0f);
-            Material black = Plain(wood, new Color(0.05f, 0.05f, 0.05f)), white = Plain(wood, new Color(0.9f, 0.9f, 0.9f));
-            Shape(looks, PrimitiveType.Cylinder, "Ring", black, center, new Vector3(0.6f, 0.06f, 0.6f), facing);
-            Shape(looks, PrimitiveType.Cylinder, "Center", white, center, new Vector3(0.4f, 0.07f, 0.4f), facing);
-            Shape(looks, PrimitiveType.Cylinder, StationMarker.MajorName, black, center, new Vector3(0.24f, 0.08f, 0.24f), facing);
-            Shape(looks, PrimitiveType.Cylinder, StationMarker.MajorName + "Center", white, center, new Vector3(0.12f, 0.09f, 0.12f), facing);
-            Shape(looks, PrimitiveType.Cube, "NamePlate", white, new Vector3(PostOffset, 1.75f, 0f), new Vector3(1.3f, 0.3f, 0.16f));
+            const float width = StationMarker.PlateWidth + 0.16f, tall = StationMarker.PlateHeight + 0.16f;
+            const float height = StationMarker.PlateCenter;
+            Transform looks = Post(prefab, height - tall / 2f + 0.05f, width, height + tall / 2f);
+            var center = new Vector3(PostOffset, height, 0f);
+            new ShapeMesh().Box(center, new Vector3(SignDepth, tall, width)).Build(looks, "Sign", _wood);
+            new ShapeMesh().Box(center, new Vector3(StationMarker.PlateDepth, StationMarker.PlateHeight, StationMarker.PlateWidth))
+                .Build(looks, "NamePlate", Plain(0.92f, 0.92f, 0.9f));
         }
 
-        private static void BuildRailMap(GameObject prefab, Material wood)
+        private static void BuildIgnoreMarker(GameObject prefab)
         {
-            const float size = RailMapBoard.BaseSize, half = size / 2f, beam = 0.15f, depth = 0.2f;
-            Transform looks = Looks(prefab);
-            Shape(looks, PrimitiveType.Cube, "Back", wood, new Vector3(0f, half, 0f), new Vector3(size, size, 0.1f));
-            Shape(looks, PrimitiveType.Cube, "Left", wood, new Vector3(-half + beam / 2f, half, 0f), new Vector3(beam, size, depth));
-            Shape(looks, PrimitiveType.Cube, "Right", wood, new Vector3(half - beam / 2f, half, 0f), new Vector3(beam, size, depth));
-            Shape(looks, PrimitiveType.Cube, "Bottom", wood, new Vector3(0f, beam / 2f, 0f), new Vector3(size, beam, depth));
-            Shape(looks, PrimitiveType.Cube, "Top", wood, new Vector3(0f, size - beam / 2f, 0f), new Vector3(size, beam, depth));
-            Collider(prefab, new Vector3(0f, half, 0f), new Vector3(size, size, depth));
-            foreach (float x in new[] { -half, half })
-            foreach (float y in new[] { 0f, half, size })
+            const float radius = 0.3f, height = 1.1f;
+            Transform looks = Post(prefab, height - radius + 0.05f, radius * 2f, height + radius);
+            var center = new Vector3(PostOffset, height, 0f);
+            new ShapeMesh().Disc(center, radius, SignDepth).Build(looks, "Sign", _wood);
+            Vector2 Turned(float x, float y) => new Vector2(x - y, x + y) * 0.7071f;
+            const float length = 0.18f, half = 0.035f;
+            new ShapeMesh()
+                .Plate(center, SignDepth + Raised * 2f, Turned(-length, -half), Turned(length, -half), Turned(length, half), Turned(-length, half))
+                .Plate(center, SignDepth + Raised * 2f, Turned(-half, -length), Turned(half, -length), Turned(half, length), Turned(-half, length))
+                .Build(looks, "Cross", Plain(0.6f, 0.08f, 0.06f));
+        }
+
+        /// <summary>A flat board standing on its bottom edge, with a snap point in each corner.</summary>
+        private static void BuildBoard<T>(GameObject prefab, float width, float height) where T : Board
+        {
+            var center = new Vector3(0f, height / 2f, 0f);
+            var size = new Vector3(width, height, BoardDepth);
+            new ShapeMesh().Box(center, size).Build(Looks(prefab), Board.SlabName, Plain(0.86f, 0.84f, 0.8f));
+            Collider(prefab, center, size);
+            foreach (float x in new[] { -width / 2f, width / 2f })
+            foreach (float y in new[] { 0f, height })
                 SnapPoint(prefab, new Vector3(x, y, 0f));
+            var board = prefab.AddComponent<T>();
+            board.Width = width;
+            board.Height = height;
         }
 
         private static void AddTexts()
@@ -196,21 +282,39 @@ namespace RuneRailsMetroMap
             LocalizationManager.Instance.GetLocalization().AddTranslation("English", new Dictionary<string, string>
             {
                 { "rrmm_piece_line", "Rail Line Marker" },
-                { "rrmm_piece_line_desc", "Attach to a track to give its rail line a color on the map." },
+                { "rrmm_piece_line_desc", "Attach to a track to give its rail line a color on the map. The arrows show which way the color runs." },
                 { "rrmm_piece_station", "Rail Station Marker" },
                 { "rrmm_piece_station_desc", "Attach to a track to show a named stop on the map." },
-                { "rrmm_piece_map", "Rail Map" },
-                { "rrmm_piece_map_desc", "Shows all rail lines, stations and trains. Use it to update the rail map." },
+                { "rrmm_piece_ignore", "Rail Ignore Track" },
+                { "rrmm_piece_ignore_desc", "Attach to a track to leave it, and power carts standing on it, off the map." },
+                { "rrmm_piece_map2", "Rail Map 2x2" },
+                { "rrmm_piece_map2_desc", "Shows all rail lines, stations and trains. Use it to update the rail map." },
+                { "rrmm_piece_map4", "Rail Map 4x4" },
+                { "rrmm_piece_map4_desc", "Shows all rail lines, stations and trains. Use it to update the rail map." },
+                { "rrmm_piece_map8", "Rail Map 8x8" },
+                { "rrmm_piece_map8_desc", "Shows all rail lines, stations and trains. Use it to update the rail map." },
+                { "rrmm_piece_plaque", "Rail Station Name Plaque" },
+                { "rrmm_piece_plaque_desc", "Shows the name and line color of the nearest rail station." },
+                { "rrmm_map", "Rail Map" },
                 { "rrmm_line_next", "Next line" },
+                { "rrmm_line_direction", "Change direction" },
+                { "rrmm_line_left", "Runs to the left" },
+                { "rrmm_line_right", "Runs to the right" },
+                { "rrmm_line_both", "Runs both ways" },
                 { "rrmm_station_rename", "Name the station" },
                 { "rrmm_station_type", "Minor or major station" },
                 { "rrmm_station_minor", "Minor station" },
                 { "rrmm_station_major", "Major station" },
                 { "rrmm_station_unnamed", "Unnamed station" },
                 { "rrmm_station_topic", "Station name" },
+                { "rrmm_ignore_help", "This track is left off the rail map" },
                 { "rrmm_loose", "Not attached to a track" },
                 { "rrmm_map_update", "Update the rail map" },
-                { "rrmm_map_size", "Change size" },
+                { "rrmm_map_background", "White or world map background" },
+                { "rrmm_plaque_colors", "White or black background" },
+                { "rrmm_plaque_empty", "No named station marker nearby" },
+                { "rrmm_hide_icons", "Rail lines only" },
+                { "rrmm_show_icons", "Show all icons" },
                 { "rrmm_msg_scanning", "Surveying the rails..." },
                 { "rrmm_msg_done", "Rail map updated" },
                 { "rrmm_msg_uptodate", "The rail map was updated a moment ago" },
@@ -218,6 +322,7 @@ namespace RuneRailsMetroMap
                 { "rrmm_msg_noserver", "No answer. The server needs Rune Rails Metro Map too." },
                 { "rrmm_tracks", "tracks" },
                 { "rrmm_stations", "stations" },
+                { "rrmm_ignored", "tracks ignored" },
                 { "rrmm_loose_markers", "markers are not attached to a track" }
             });
         }
