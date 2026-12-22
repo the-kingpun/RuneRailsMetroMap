@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>RuneRailsMetroMap</AssemblyName>
+    <RootNamespace>RuneRailsMetroMap</RootNamespace>
+    <Version>0.1.0</Version>
+    <LangVersion>9</LangVersion>
+    <DebugType>none</DebugType>
+    <!-- The game makes many of the members used here private. This lets the mod reach them. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Folder with the Valheim and BepInEx reference assemblies, see README. -->
+    <RefDir Condition="'$(RefDir)' == ''">../refs</RefDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="JotunnLib" Version="2.30.3" ExcludeAssets="build;runtime" PrivateAssets="all" />
+    <Reference Include="$(RefDir)/*.dll" Private="false" />
+    <EmbeddedResource Include="../assets/*.png" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
