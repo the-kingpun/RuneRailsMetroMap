@@ -363,7 +363,7 @@ namespace RuneRailsMetroMap
             board.Height = height;
         }
 
-        /// <summary>A square pillar with snap points in all corners, and in the middle of its top and bottom.</summary>
+        /// <summary>A square pillar with snap points in the middle of its top and bottom.</summary>
         private static void BuildPillar(GameObject prefab)
         {
             const float width = 0.5f, height = 4f;
@@ -372,13 +372,8 @@ namespace RuneRailsMetroMap
             new ShapeMesh().Box(center, size).Build(Looks(prefab), Board.SlabName, Plain(0.06f, 0.06f, 0.06f));
             new ShapeMesh().Box(center, size).Build(Looks(prefab), StationPillar.LightSlabName, Plain(0.86f, 0.84f, 0.8f)).SetActive(false);
             Collider(prefab, center, size);
-            foreach (float y in new[] { 0f, height })
-            {
-                SnapPoint(prefab, new Vector3(0f, y, 0f));
-                foreach (float x in new[] { -width / 2f, width / 2f })
-                foreach (float z in new[] { -width / 2f, width / 2f })
-                    SnapPoint(prefab, new Vector3(x, y, z));
-            }
+            SnapPoint(prefab, Vector3.zero);
+            SnapPoint(prefab, new Vector3(0f, height, 0f));
             var pillar = prefab.AddComponent<StationPillar>();
             pillar.Width = width;
             pillar.Height = height;

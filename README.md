@@ -34,7 +34,7 @@ Tracks, line colors, stations, travel times and ignored tracks change only when 
 
 **Rail Station Name Plaque.** Shows the [system logo](#system-logo), the name of the nearest station marker and a color dot for every line of that station, stacked like on the map. Until a Rail Map has been used, it shows the color of the line marker in range. The name grows with the plaque, and larger plaques can be read from farther away.
 
-**Rail Station Pillar.** Half a metre wide and four metres tall, the same on all four sides: the system logo, a color ring for every line of the station, and the station name reading downwards. It snaps at all its corners and at the middle of its top and bottom.
+**Rail Station Pillar.** Half a metre wide and four metres tall, the same on all four sides: the system logo, a color ring for every line of the station, and the station name reading downwards. It snaps at the middle of its top and bottom.
 
 **Rail ETA Sign.** Lists every station on the line of the nearest station marker, by direction, with the travel time by train. The arrows show which way the track runs as seen from the front of the sign. A station that can be reached both ways, on a loop for example, is listed only in the direction that gets there first. When the list is too long for the sign it turns its page every few seconds. The 1x2 sign shows three stations per direction at a time, the 2x4 sign seven, and larger signs more. At a station with several lines a sign shows the line of the closest track, so put each sign at its platform. Use picks another line by hand. See [Travel times](#travel-times).
 
