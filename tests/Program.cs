@@ -17,7 +17,7 @@ static class Program
     static LineMarkerInput M(string line, float x, float z, LineDirection d = LineDirection.Both, float fx = 1, float fz = 0) =>
         new LineMarkerInput { Line = line, Position = P(x, z), Direction = d, Forward = P(fx, fz) };
     static readonly StationInput[] NoStations = new StationInput[0];
-    static List<LinePreset> Presets() => LinePresets.Parse(LinePresets.DefaultFile);
+    static List<LinePreset> Presets() => LinePresets.Parse(LinePresets.Default);
     static float Len(MapLine l) { float s = 0; for (int i = 0; i + 1 < l.Points.Count; i++) s += P3.Distance(P(l.Points[i].X, l.Points[i].Z), P(l.Points[i + 1].X, l.Points[i + 1].Z)); return s; }
     /// <summary>Length of track with exactly these colors, such as "Red+Blue", or "" for none.</summary>
     static float LenOf(RailMap m, string names) => m.Lines.Where(l => string.Join("+", l.Presets.OrderBy(p => p).Select(p => m.Presets[p].Name)) == (names ?? "")).Sum(Len);
@@ -30,6 +30,9 @@ static class Program
         var warnings = new List<string>();
         var custom = LinePresets.Parse("Red=#f00\r\nBay Line : 00ff10\nbad\nred = #000000\nX = #12\n", warnings.Add);
         Check(custom.Count == 2 && custom[0].Color == 0xff0000 && custom[1].Name == "Bay Line" && custom[1].Color == 0x00ff10 && warnings.Count == 3, "custom presets and warnings");
+
+        Check(LinePresets.Format(Presets()) == LinePresets.Default, "line list is written the way it is read");
+        Check(LinePresets.Parse(LinePresets.Row("Bay; =Line", "#0f0;")).Single().Name == "Bay Line", "separators cannot get into a name");
 
         var b = new RailMapBuilder();
         Track(b, P(0, 0), P(100, 0));
@@ -118,6 +121,10 @@ static class Program
         Check(copy.Ignored.Count == 1 && copy.Ignored[0][1].X == 10 && copy.Lines.Count == 1 && copy.Lines[0].Presets.Length >= 1, "save and load with ignored tracks");
         copy = RailMap.Deserialize(Convert.FromBase64String(Version1));
         Check(copy.Lines.Count == 2 && copy.Lines[0].Presets.Single() == 0 && copy.Lines[1].Presets.Length == 0 && copy.Stations.Single().Name == "Old", "maps saved by 0.1.0 still load");
+
+        var changed = Rebuild(x => Track(x, P(0, 0), P(100, 0)), M("Red", 40, 0, LineDirection.Backward), M("Blue", 60, 0, LineDirection.Forward))
+            .Map.WithPresets(LinePresets.Parse("New = #111111; blue = #0000FF"));
+        Check(Near(LenOf(changed, "blue"), 40) && Near(LenOf(changed, null), 60), "a changed line list keeps lines by name and drops removed ones");
 
         // A long name on the right-hand station must stay inside.
         var items = new List<FitItem> { new FitItem(new P2(0, 0), 10, 10, 10, 10), new FitItem(new P2(1000, 300), 10, 250, 10, 10) };

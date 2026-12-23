@@ -19,7 +19,10 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<string> MajorStationIcon;
         public static ConfigEntry<string> TrainIcon;
 
-        public static string LinesFile => Path.Combine(Paths.ConfigPath, "RuneRailsMetroMap.lines.txt");
+        private static ConfigEntry<string> _lines;
+
+        /// <summary>Where 0.1.0 and 0.2.0 kept the lines.</summary>
+        private static string OldLinesFile => Path.Combine(Paths.ConfigPath, "RuneRailsMetroMap.lines.txt");
 
         /// <summary>Raised when any setting changes, so open maps can redraw.</summary>
         public static event Action Changed;
@@ -36,6 +39,13 @@ namespace RuneRailsMetroMap
                 "How far, in metres, a Rail Map or a Rail Station Name Plaque looks for station and line markers.",
                 new AcceptableValueRange<float>(1f, 60f)));
 
+            _lines = config.Bind("Rail lines", "Lines", LinePresets.Default, new ConfigDescription(
+                "The lines a line marker cycles through, in this order. Each one is a name and a hex color, as in " +
+                "Red = #DA291C, with a semicolon between lines. On a server, the server's list counts.",
+                null, new ConfigurationManagerAttributes { CustomDrawer = new LineListDrawer().Draw, HideSettingName = true, HideDefaultButton = true }));
+            ImportOldLines();
+            _lines.SettingChanged += (_, __) => MapNetwork.LinesChanged();
+
             const string iconHelp = " Leave empty for the built-in icon. PNG, square, transparent background, " +
                                     "128x128 recommended (64 to 256 works). Full path, or a path relative to BepInEx/config.";
             MinorStationIcon = config.Bind("Icons", "Minor station icon", "", "Image for minor stations." + iconHelp);
@@ -47,8 +57,41 @@ namespace RuneRailsMetroMap
                 Icons.Clear();
                 Changed?.Invoke();
             };
-            LoadPresets();
         }
+
+        /// <summary>Moves the lines from the old separate file into the settings, once.</summary>
+        private static void ImportOldLines()
+        {
+            try
+            {
+                if (!File.Exists(OldLinesFile)) return;
+                List<LinePreset> old = LinePresets.Parse(File.ReadAllText(OldLinesFile), WarnAboutLine);
+                if (old.Count > 0) _lines.Value = LinePresets.Format(old);
+                string done = OldLinesFile + ".imported";
+                File.Copy(OldLinesFile, done, true);
+                File.Delete(OldLinesFile);
+                Plugin.Log.LogInfo("The rail lines are now in the settings. The old list is kept as " + done);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Plugin.Log.LogWarning("Could not take over " + OldLinesFile + ". " + e.Message);
+            }
+        }
+
+        /// <summary>Picks up changes made to the file by hand, as on a dedicated server.</summary>
+        public static void Reload()
+        {
+            try
+            {
+                _lines.ConfigFile.Reload();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Plugin.Log.LogWarning("Could not read the settings again. " + e.Message);
+            }
+        }
+
+        private static void WarnAboutLine(string message) => Plugin.Log.LogWarning("Rail lines: " + message);
 
         public static Color DefaultColor =>
             ToColor(LinePresets.TryParseColor(DefaultLineColor.Value, out int c) ? c : 0x404040);
@@ -58,18 +101,10 @@ namespace RuneRailsMetroMap
 
         public static List<LinePreset> LoadPresets()
         {
-            try
-            {
-                if (!File.Exists(LinesFile)) File.WriteAllText(LinesFile, LinePresets.DefaultFile);
-                var presets = LinePresets.Parse(File.ReadAllText(LinesFile), m => Plugin.Log.LogWarning("Rail lines: " + m));
-                if (presets.Count > 0) return presets;
-                Plugin.Log.LogWarning("No rail lines in " + LinesFile + ". Using the built-in lines.");
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                Plugin.Log.LogWarning("Could not read " + LinesFile + ". Using the built-in lines. " + e.Message);
-            }
-            return LinePresets.Parse(LinePresets.DefaultFile);
+            List<LinePreset> presets = LinePresets.Parse(_lines.Value, WarnAboutLine);
+            if (presets.Count > 0) return presets;
+            Plugin.Log.LogWarning("There are no rail lines in the settings. Using the built-in lines.");
+            return LinePresets.Parse(LinePresets.Default);
         }
     }
 
@@ -119,6 +154,20 @@ namespace RuneRailsMetroMap
             texture.wrapMode = TextureWrapMode.Repeat;
             texture.filterMode = FilterMode.Point;
             return texture;
+        }
+
+        private static readonly Dictionary<Color, Texture2D> Solids = new Dictionary<Color, Texture2D>();
+
+        /// <summary>A texture of one color.</summary>
+        public static Texture2D Solid(Color color)
+        {
+            if (Solids.TryGetValue(color, out Texture2D texture) && texture) return texture;
+            texture = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+            var pixels = new Color[16];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = color;
+            texture.SetPixels(pixels);
+            texture.Apply();
+            return Solids[color] = texture;
         }
 
         private static byte[] Read(string name)

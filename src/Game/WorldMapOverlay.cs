@@ -37,9 +37,9 @@ namespace RuneRailsMetroMap
         private void AddButton()
         {
             RailOnly = false;
-            // Left edge, where the game has no controls of its own.
-            _button = GUIManager.Instance.CreateButton("", _minimap.m_largeRoot.transform, new Vector2(0f, 0.75f),
-                new Vector2(0f, 0.75f), new Vector2(125f, 0f), 200f, 44f);
+            _button = GUIManager.Instance.CreateButton("", _minimap.m_largeRoot.transform, Vector2.zero, Vector2.zero,
+                Vector2.zero, 200f, 44f);
+            ((RectTransform)_button.transform).pivot = Vector2.zero;
             _button.name = "RuneRailsMetroMapButton";
             _buttonText = _button.GetComponentInChildren<Text>();
             var button = _button.GetComponent<Button>();
@@ -54,6 +54,18 @@ namespace RuneRailsMetroMap
                 m => m.GetComponent<CanvasGroup>() ?? m.gameObject.AddComponent<CanvasGroup>());
             SetRailOnly(false);
         }
+
+        /// <summary>Keeps the button in the lower left corner of the map, also when that reaches off the screen.</summary>
+        private void PlaceButton()
+        {
+            const float margin = 16f;
+            var root = (RectTransform)_minimap.m_largeRoot.transform;
+            _minimap.m_mapImageLarge.rectTransform.GetWorldCorners(_corners);
+            Vector2 corner = Vector2.Max(root.InverseTransformPoint(_corners[0]), root.rect.min);
+            _button.transform.localPosition = corner + Vector2.one * margin;
+        }
+
+        private readonly Vector3[] _corners = new Vector3[4];
 
         private void SetRailOnly(bool on)
         {
@@ -72,6 +84,7 @@ namespace RuneRailsMetroMap
             if (!enabled && RailOnly) SetRailOnly(false);
             if (_minimap.m_mapImageLarge.isActiveAndEnabled)
             {
+                PlaceButton();
                 Vector2? pointer = null;
                 if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
                         _minimap.m_mapImageLarge.rectTransform, ZInput.pointerPosition, null, out Vector2 local))

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 
 namespace RuneRailsMetroMap.Core
@@ -42,6 +43,23 @@ namespace RuneRailsMetroMap.Core
         public List<MapStation> Stations = new List<MapStation>();
         /// <summary>Tracks left off the map. Trains on them are left off too.</summary>
         public List<P3[]> Ignored = new List<P3[]>();
+
+        /// <summary>Takes over a changed list of lines. Tracks keep their line by name.</summary>
+        public RailMap WithPresets(List<LinePreset> presets)
+        {
+            int[] moved = Presets.Select(old => presets.FindIndex(p =>
+                string.Equals(p.Name, old.Name, StringComparison.OrdinalIgnoreCase))).ToArray();
+            return new RailMap
+            {
+                Presets = presets,
+                Lines = Lines.ConvertAll(l => new MapLine
+                {
+                    Points = l.Points, Presets = l.Presets.Select(i => moved[i]).Where(i => i >= 0).ToArray()
+                }),
+                Stations = Stations,
+                Ignored = Ignored
+            };
+        }
 
         public byte[] Serialize()
         {

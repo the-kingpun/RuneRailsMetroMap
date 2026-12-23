@@ -114,7 +114,7 @@ namespace RuneRailsMetroMap
             LineDirection direction = DirectionOf(View.GetZDO());
             _forward.SetActive((direction & LineDirection.Forward) != 0);
             _backward.SetActive((direction & LineDirection.Backward) != 0);
-            _dot.color = Color;
+            _dot.mainTexture = Icons.Solid(Color);
         }
 
         public override string GetHoverName() => "$rrmm_piece_line";

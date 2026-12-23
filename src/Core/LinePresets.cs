@@ -5,28 +5,28 @@ using System.Linq;
 
 namespace RuneRailsMetroMap.Core
 {
-    /// <summary>Reads the rail line list: one "Name = #RRGGBB" per row.</summary>
+    /// <summary>Reads and writes the rail line list: "Name = #RRGGBB" with semicolons or new lines in between.</summary>
     public static class LinePresets
     {
-        public const string DefaultFile =
-            "# Rail lines for Rune Rails Metro Map.\n" +
-            "# One line per row: Name = #RRGGBB\n" +
-            "# Add a row to add a line. The order here is the order the line marker cycles through.\n" +
-            "# Changes are picked up the next time a Rail Map is used. On a server, the server's file counts.\n" +
-            "\n" +
-            "Red = #DA291C\n" +
-            "Green = #00843D\n" +
-            "Yellow = #FFC72C\n" +
-            "Blue = #0057B8\n" +
-            "Orange = #ED8B00\n" +
-            "Silver = #A2AAAD\n" +
-            "Purple = #80276C\n";
+        public const string Default =
+            "Red = #DA291C; Green = #00843D; Yellow = #FFC72C; Blue = #0057B8; Orange = #ED8B00; " +
+            "Silver = #A2AAAD; Purple = #80276C";
+
+        public static string Format(IEnumerable<LinePreset> presets) =>
+            string.Join("; ", presets.Select(p => Row(p.Name, "#" + p.Color.ToString("X6"))));
+
+        /// <summary>One entry. The characters that separate entries cannot be part of a name.</summary>
+        public static string Row(string name, string color) =>
+            Clean(name).Replace("=", "").Trim() + " = " + Clean(color).Trim();
+
+        private static string Clean(string text) =>
+            new string((text ?? "").Where(c => c != ';' && !char.IsControl(c)).ToArray());
 
         public static List<LinePreset> Parse(string text, Action<string> warn = null)
         {
             var result = new List<LinePreset>();
             int row = 0;
-            foreach (string raw in text.Split('\n'))
+            foreach (string raw in text.Split('\n', ';'))
             {
                 row++;
                 string line = raw.Trim().TrimStart('\uFEFF');
@@ -36,12 +36,12 @@ namespace RuneRailsMetroMap.Core
                 int color = 0;
                 if (name.Length == 0 || !TryParseColor(line.Substring(split + 1), out color))
                 {
-                    warn?.Invoke($"Row {row} is not in the form Name = #RRGGBB and was skipped: {line}");
+                    warn?.Invoke($"Line {row} is not in the form Name = #RRGGBB and was skipped: {line}");
                     continue;
                 }
                 if (result.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
                 {
-                    warn?.Invoke($"Row {row} repeats the line name {name} and was skipped.");
+                    warn?.Invoke($"Line {row} repeats the line name {name} and was skipped.");
                     continue;
                 }
                 result.Add(new LinePreset(name, color));

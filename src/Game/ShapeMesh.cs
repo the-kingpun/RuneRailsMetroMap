@@ -4,8 +4,8 @@ using UnityEngine;
 namespace RuneRailsMetroMap
 {
     /// <summary>
-    /// Collects simple solid shapes into one mesh at their real size. Scaled Unity primitives do not work with the
-    /// game's piece shader: it bends surfaces in the space of the unscaled model, so a stretched cube falls apart.
+    /// Collects simple solid shapes into one mesh at their real size. Unlike scaled Unity
+    /// primitives, this gives every shape a wood texture of the same scale.
     /// </summary>
     internal sealed class ShapeMesh
     {
@@ -119,6 +119,8 @@ namespace RuneRailsMetroMap
             mesh.SetTriangles(_triangles, 0);
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
+            // Final, and closed to other mods that merge or simplify models: signs change after they are built.
+            mesh.UploadMeshData(true);
             var shape = new GameObject(name) { layer = parent.gameObject.layer };
             shape.transform.SetParent(parent, false);
             shape.AddComponent<MeshFilter>().sharedMesh = mesh;

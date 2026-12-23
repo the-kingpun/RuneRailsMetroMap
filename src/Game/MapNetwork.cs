@@ -43,6 +43,12 @@ namespace RuneRailsMetroMap
         private static float _requestTimer, _trainTimer, _answerTimer, _lastRebuild;
         private static bool _sentEmpty;
         private static List<LinePreset> _localPresets;
+        private static float _linesTimer;
+        /// <summary>
+        /// The map as it was scanned, with the lines of that moment. A line that is gone from the settings for a while,
+        /// or only half typed, gets its tracks back from here.
+        /// </summary>
+        private static RailMap _scanned = new RailMap();
 
         /// <summary>The server's lines once its map has arrived, the local file before that.</summary>
         public static List<LinePreset> Presets =>
@@ -79,6 +85,11 @@ namespace RuneRailsMetroMap
 
             if (IsServer)
             {
+                if (_linesTimer > 0f && (_linesTimer -= dt) <= 0f)
+                {
+                    SetMap(_scanned.WithPresets(Settings.LoadPresets()));
+                    SendMap(ZRoutedRpc.Everybody);
+                }
                 TrainTracker.Update(dt);
                 _trainTimer += dt;
                 if (_trainTimer >= TrainInterval)
@@ -103,6 +114,13 @@ namespace RuneRailsMetroMap
 
             foreach (TrainPosition t in Trains)
                 t.Shown = Vector3.MoveTowards(t.Shown, t.Target, t.Speed * dt);
+        }
+
+        /// <summary>The line list in the settings has changed. Waits a moment, because it changes with every key.</summary>
+        public static void LinesChanged()
+        {
+            _localPresets = null;
+            _linesTimer = 0.5f;
         }
 
         /// <summary>Called when a player uses a Rail Map.</summary>
@@ -133,7 +151,9 @@ namespace RuneRailsMetroMap
                 _lastRebuild = Time.time;
                 try
                 {
-                    SetMap(WorldScan.Run(Settings.LoadPresets(), out message));
+                    Settings.Reload();
+                    _scanned = WorldScan.Run(Settings.LoadPresets(), out message);
+                    SetMap(_scanned);
                     Save();
                     SendMap(ZRoutedRpc.Everybody);
                 }
@@ -181,7 +201,7 @@ namespace RuneRailsMetroMap
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SaveFile));
-                File.WriteAllBytes(SaveFile, Map.Serialize());
+                File.WriteAllBytes(SaveFile, _scanned.Serialize());
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
@@ -200,8 +220,9 @@ namespace RuneRailsMetroMap
             {
                 Plugin.Log.LogWarning("Could not read the saved rail map. Use a Rail Map to build it again. " + e.Message);
             }
-            if (map.Presets.Count == 0) map.Presets = Settings.LoadPresets();
-            SetMap(map);
+            // The settings may have changed while the world was not running.
+            _scanned = map;
+            SetMap(map.WithPresets(Settings.LoadPresets()));
         }
 
         // Player side

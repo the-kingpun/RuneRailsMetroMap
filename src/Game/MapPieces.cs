@@ -25,19 +25,24 @@ namespace RuneRailsMetroMap
         /// <summary>Writing and symbols stand out from the wood by this much on both sides.</summary>
         private const float Raised = 0.012f;
 
-        /// <summary>Thickness of maps and plaques: a little less than a wood pole, so poles frame them.</summary>
-        public static float BoardDepth { get; private set; } = 0.25f;
+        /// <summary>
+        /// Thickness of maps and plaques: well under half a wood pole. The game bends its own building pieces a little,
+        /// so a frame around the board is never quite straight.
+        /// </summary>
+        public static float BoardDepth { get; private set; } = 0.13f;
         /// <summary>Space along the edge of maps and plaques that a frame of poles or beams may cover.</summary>
         public static float FrameMargin { get; private set; } = 0.3f;
 
         private static readonly List<string> Names = new List<string>();
         private static Material _wood;
+        private static readonly Dictionary<Material, Texture> Materials = new Dictionary<Material, Texture>();
 
         public static void Register()
         {
             AddTexts();
             PrefabManager.OnVanillaPrefabsAvailable += Create;
             PrefabManager.OnPrefabsRegistered += AddToRailwayHammer;
+            PrefabManager.OnPrefabsRegistered += UseStandardShader;
         }
 
         private static void Create()
@@ -121,7 +126,7 @@ namespace RuneRailsMetroMap
         {
             GameObject prefab = PrefabManager.Instance.CreateClonedPrefab(name, source);
             if (_wood == null)
-                _wood = Surface(prefab.GetComponentInChildren<MeshRenderer>(true).sharedMaterial, Icons.Surface("wood.png"), Color.white);
+                _wood = Surface(prefab.GetComponentInChildren<MeshRenderer>(true).sharedMaterial, Icons.Surface("wood.png"));
             for (int i = prefab.transform.childCount - 1; i >= 0; i--)
                 Object.DestroyImmediate(prefab.transform.GetChild(i).gameObject);
             foreach (Component c in prefab.GetComponents<Component>())
@@ -133,6 +138,10 @@ namespace RuneRailsMetroMap
             wear.m_new = wear.m_worn = wear.m_broken = looks.gameObject;
             wear.m_noRoofWear = false;
             wear.m_noSupportWear = false;
+            // These still pointed at the parts removed above. The game then failed half way through removing a piece,
+            // which left it standing.
+            wear.m_autoCreateFragments = false;
+            wear.m_fragmentRoots = new GameObject[0];
             var piece = prefab.GetComponent<Piece>();
             piece.m_clipEverything = true;
             piece.m_groundPiece = false;
@@ -143,30 +152,56 @@ namespace RuneRailsMetroMap
         private static Transform Looks(GameObject prefab) => prefab.transform.Find("New");
 
         /// <summary>
-        /// A material with the game's own piece shader, so light, rain and snow work, but with everything that bends or
-        /// recolors the surface turned off.
+        /// A material that gets its color from its texture. It borrows the game's wood material until
+        /// <see cref="UseStandardShader"/> runs.
         /// </summary>
-        private static Material Surface(Material source, Texture texture, Color color)
+        private static Material Surface(Material source, Texture texture)
         {
-            var material = new Material(source) { shaderKeywords = new string[0] };
-            foreach (string name in new[] { "_BumpMap", "_MetallicTex", "_MetallicGlossMap", "_EmissionMap" })
-                if (material.HasProperty(name)) material.SetTexture(name, null);
-            foreach (string name in new[]
-                     {
-                         "_RippleDistance", "_ValueNoise", "_ValueNoiseVertex", "_TriplanarMap", "_Metallic",
-                         "_MetallicAlphaGloss", "_MossAlpha"
-                     })
-                if (material.HasProperty(name)) material.SetFloat(name, 0f);
-            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.1f);
-            if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.black);
-            material.mainTexture = texture;
-            material.mainTextureScale = Vector2.one;
-            material.mainTextureOffset = Vector2.zero;
-            material.color = color;
+            var material = new Material(source) { mainTexture = texture };
+            Materials[material] = texture;
             return material;
         }
 
-        private static Material Plain(float r, float g, float b) => Surface(_wood, Texture2D.whiteTexture, new Color(r, g, b));
+        private static Material Plain(float r, float g, float b) => Surface(_wood, Icons.Solid(new Color(r, g, b)));
+
+        /// <summary>
+        /// The game's own piece shader bends every surface at random and does not show material colors, whatever the
+        /// material says. Unity's Standard shader does neither. The game has no copy that can be looked up by name, but
+        /// Rune Rails uses it for its carts.
+        /// </summary>
+        private static void UseStandardShader()
+        {
+            if (GUIManager.IsHeadless()) return;
+            Shader shader = FindStandard(ZNetScene.instance.m_prefabs, "Rail") ?? FindStandard(ZNetScene.instance.m_prefabs, "");
+            if (shader == null) shader = Shader.Find("Standard");
+            if (shader == null)
+            {
+                Plugin.Log.LogWarning("Standard shader not found. The rail map pieces will look bent.");
+                return;
+            }
+            var clean = new Material(shader);
+            clean.SetFloat("_Glossiness", 0.08f);
+            clean.SetFloat("_Metallic", 0f);
+            foreach (var m in Materials)
+            {
+                m.Key.shader = shader;
+                m.Key.CopyPropertiesFromMaterial(clean);
+                m.Key.mainTexture = m.Value;
+            }
+            Object.Destroy(clean);
+        }
+
+        private static Shader FindStandard(List<GameObject> prefabs, string prefix)
+        {
+            foreach (GameObject prefab in prefabs)
+            {
+                if (prefab == null || !prefab.name.StartsWith(prefix)) continue;
+                foreach (MeshRenderer renderer in prefab.GetComponentsInChildren<MeshRenderer>(true))
+                foreach (Material material in renderer.sharedMaterials)
+                    if (material != null && material.shader != null && material.shader.name == "Standard") return material.shader;
+            }
+            return null;
+        }
 
         private static void MeasurePole()
         {
@@ -183,7 +218,7 @@ namespace RuneRailsMetroMap
             }
             // Outside this range the model is not what it was when this was written.
             if (width < 0.15f || width > 0.6f) width = 0.3f;
-            BoardDepth = width * 0.85f;
+            BoardDepth = width * 0.425f;
             FrameMargin = Mathf.Max(0.25f, width / 2f + 0.1f);
             Plugin.Log.LogInfo($"Wood pole {width:0.00} m, boards {BoardDepth:0.00} m, frame margin {FrameMargin:0.00} m.");
         }

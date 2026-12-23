@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.2.0.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.2.1.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -28,7 +28,7 @@ Tracks, line colors, stations and ignored tracks change on the map only when som
 
 **Rail Station Name Plaque.** Shows the name of the nearest station marker and the color of the nearest line marker. Without a line marker in range it uses the color that the map shows at the station.
 
-Maps and plaques are slightly thinner than a wood pole, have no border and snap at their four corners. The outer 30 cm or so stay empty, so you can frame them with poles or beams.
+Maps and plaques are less than half as thick as a wood pole, have no border and snap at their four corners. The outer 30 cm or so stay empty, so you can frame them with poles or beams.
 
 **Rail Ignore Track.** Leaves the track pieces it touches off the map: the piece it stands at, or both pieces when it stands on a joint. A train whose power cart stands there is left off too.
 
@@ -46,7 +46,7 @@ The order in which you build markers makes no difference.
 
 ## World map
 
-The **Rail lines only** button at the left edge of the large map hides all other icons, your own position included, until you press it again. The rail lines, stations and trains stay.
+The **Rail lines only** button in the lower left corner of the large map hides all other icons, your own position included, until you press it again. The rail lines, stations and trains stay.
 
 ## Trains
 
@@ -66,14 +66,15 @@ Every train with a power cart gets one icon, parked trains included. If a train 
 
 **Icons:** PNG, square, transparent background, 128 x 128 pixels (64 to 256 works). Keep shapes bold: on the map they are shown at about 20 to 28 pixels. The path can be a full path or relative to `BepInEx/config`. The built-in icons are in the `icons` folder as a starting point.
 
-**Rail lines:** `BepInEx/config/RuneRailsMetroMap.lines.txt`, one per row:
+**Rail lines:** in the game, open the settings window of [Configuration Manager](https://thunderstore.io/c/valheim/p/shudnal/ConfigurationManager/) and look under Rail lines. Each line has a name and a hex color. **Add line** adds one, **Up** changes the order in which a line marker cycles through them.
+
+Without that window, edit the `Lines` entry in the settings file, with a semicolon between lines:
 
 ```
-Red = #DA291C
-Harbor Line = #00A3E0
+Lines = Red = #DA291C; Harbor Line = #00A3E0
 ```
 
-New rows show up after the next use of a Rail Map. In multiplayer the server's file counts.
+Changed colors show right away. In multiplayer the server's list counts; edit its file, then use a Rail Map. Markers remember their line by name, so set the markers again after renaming a line.
 
 ## Updating from 0.1.0
 
@@ -81,6 +82,7 @@ Nothing has to be rebuilt. Update the server and every player together.
 
 - Line and station markers get the new signs, turned along the track. Line markers run both ways until you change them.
 - Rail Maps become the 4x4 Rail Map. One that was set to another size goes back to 4x4; build a 2x2 or 8x8 in its place if you want that size.
+- Lines you added to `RuneRailsMetroMap.lines.txt` move into the settings by themselves.
 - Use a Rail Map once, so that shared colors and ignored tracks appear.
 
 ## Building from source
