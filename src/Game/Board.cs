@@ -1,5 +1,6 @@
 using RuneRailsMetroMap.Core;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace RuneRailsMetroMap
 {
@@ -88,10 +89,7 @@ namespace RuneRailsMetroMap
             return nearest;
         }
 
-        /// <summary>
-        /// Color of the nearest line marker. Without one in range, the color that the map shows at the station.
-        /// </summary>
-        protected Color LineColor()
+        protected LineMarker NearestLineMarker()
         {
             LineMarker nearest = null;
             float best = Settings.StationRadius.Value;
@@ -102,6 +100,15 @@ namespace RuneRailsMetroMap
                 best = d;
                 nearest = marker;
             }
+            return nearest;
+        }
+
+        /// <summary>
+        /// Color of the nearest line marker. Without one in range, the color that the map shows at the station.
+        /// </summary>
+        protected Color LineColor()
+        {
+            LineMarker nearest = NearestLineMarker();
             if (nearest != null) return nearest.Color;
             if (Station != null)
             {
@@ -123,6 +130,25 @@ namespace RuneRailsMetroMap
                 if (line != null) return Settings.ToColor(map.Presets[line.Presets[0]].Color);
             }
             return Settings.DefaultColor;
+        }
+
+        /// <summary>A line at the top: the name of the station on the left, or the time of day on the right.</summary>
+        protected Text HeaderText(string name, TextAnchor align, int size, float height)
+        {
+            Text text = WorldUi.Text(name, Canvas, size, align);
+            WorldUi.FitText(text, 16, size);
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            Vector2 safe = SafeSize;
+            bool left = align == TextAnchor.MiddleLeft;
+            float width = safe.x * (left ? 0.66f : 0.32f), x = (safe.x - width) / 2f;
+            WorldUi.Place(text.rectTransform, new Vector2(left ? -x : x, (safe.y - height) / 2f), new Vector2(width, height));
+            return text;
+        }
+
+        protected static void ShowTime(Text text)
+        {
+            string time = EnvMan.instance != null ? GameClock.Format(EnvMan.instance.GetDayFraction()) : "";
+            if (text.text != time) text.text = time;
         }
 
         protected bool Toggle(int key)

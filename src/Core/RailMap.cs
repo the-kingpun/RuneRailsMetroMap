@@ -30,12 +30,32 @@ namespace RuneRailsMetroMap.Core
         public string Name;
         public bool Major;
         public P2 Position;
+        /// <summary>Where trains can go from here: one entry for each line and direction that leads to a station.</summary>
+        public List<Departure> Departures = new List<Departure>();
+    }
+
+    public sealed class Departure
+    {
+        /// <summary>Index into <see cref="RailMap.Presets"/>, or -1 for track without a line.</summary>
+        public int Preset;
+        /// <summary>The way the track leaves the station, with a length of 1.</summary>
+        public P3 Heading;
+        /// <summary>Nearest first.</summary>
+        public List<Stop> Stops = new List<Stop>();
+    }
+
+    public struct Stop
+    {
+        /// <summary>Index into <see cref="RailMap.Stations"/>.</summary>
+        public int Station;
+        /// <summary>Travel time in real seconds, without waiting anywhere on the way.</summary>
+        public float Seconds;
     }
 
     /// <summary>The finished map: what is saved on the server and sent to every player.</summary>
     public sealed class RailMap
     {
-        private const int FormatVersion = 2;
+        private const int FormatVersion = 3;
         private const int MaxCount = 1000000;
 
         public List<LinePreset> Presets = new List<LinePreset>();
@@ -56,9 +76,34 @@ namespace RuneRailsMetroMap.Core
                 {
                     Points = l.Points, Presets = l.Presets.Select(i => moved[i]).Where(i => i >= 0).ToArray()
                 }),
-                Stations = Stations,
+                Stations = Stations.ConvertAll(s => new MapStation
+                {
+                    Name = s.Name, Major = s.Major, Position = s.Position,
+                    Departures = s.Departures.Where(d => d.Preset < 0 || moved[d.Preset] >= 0).Select(d => new Departure
+                    {
+                        Preset = d.Preset < 0 ? -1 : moved[d.Preset], Heading = d.Heading, Stops = d.Stops
+                    }).ToList()
+                }),
                 Ignored = Ignored
             };
+        }
+
+        /// <summary>The station on the map that a marker in the world stands for, or null when the map is older.</summary>
+        public MapStation FindStation(float x, float z, string name)
+        {
+            // Markers beside a track are moved onto it.
+            const float reach = RailMapBuilder.AttachDistance + 0.5f;
+            MapStation best = null;
+            float bestScore = float.MaxValue;
+            foreach (MapStation s in Stations)
+            {
+                float dx = s.Position.X - x, dz = s.Position.Z - z, d = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (d > reach) continue;
+                // It may have been renamed since. With several to choose from, the name decides.
+                if (s.Name != name) d += reach;
+                if (d < bestScore) { bestScore = d; best = s; }
+            }
+            return best;
         }
 
         /// <summary>A small made-up network, shown on a Rail Map while it is being placed.</summary>
@@ -110,6 +155,13 @@ namespace RuneRailsMetroMap.Core
                     foreach (var s in Stations)
                     {
                         w.Write(s.Name); w.Write(s.Major); w.Write(s.Position.X); w.Write(s.Position.Z);
+                        w.Write(s.Departures.Count);
+                        foreach (var d in s.Departures)
+                        {
+                            w.Write(d.Preset); w.Write(d.Heading.X); w.Write(d.Heading.Y); w.Write(d.Heading.Z);
+                            w.Write(d.Stops.Count);
+                            foreach (var stop in d.Stops) { w.Write(stop.Station); w.Write(stop.Seconds); }
+                        }
                     }
                     w.Write(Ignored.Count);
                     foreach (var path in Ignored)
@@ -140,11 +192,25 @@ namespace RuneRailsMetroMap.Core
                     for (int k = 0, m = Count(r); k < m; k++) line.Points.Add(new P2(r.ReadSingle(), r.ReadSingle()));
                     map.Lines.Add(line);
                 }
-                for (int i = 0, n = Count(r); i < n; i++)
-                    map.Stations.Add(new MapStation
+                int stations = Count(r);
+                for (int i = 0; i < stations; i++)
+                {
+                    var station = new MapStation
                     {
                         Name = r.ReadString(), Major = r.ReadBoolean(), Position = new P2(r.ReadSingle(), r.ReadSingle())
-                    });
+                    };
+                    map.Stations.Add(station);
+                    for (int k = 0, m = version < 3 ? 0 : Count(r); k < m; k++)
+                    {
+                        var d = new Departure { Preset = r.ReadInt32(), Heading = new P3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()) };
+                        for (int j = 0, stops = Count(r); j < stops; j++)
+                        {
+                            var stop = new Stop { Station = r.ReadInt32(), Seconds = r.ReadSingle() };
+                            if (stop.Station >= 0 && stop.Station < stations) d.Stops.Add(stop);
+                        }
+                        if (d.Preset < map.Presets.Count) station.Departures.Add(d);
+                    }
+                }
                 if (version == 1) return map;
                 for (int i = 0, n = Count(r); i < n; i++)
                 {

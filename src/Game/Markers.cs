@@ -157,7 +157,7 @@ namespace RuneRailsMetroMap
             }
         }
 
-        private string Line
+        internal string Line
         {
             get
             {

@@ -70,6 +70,7 @@ namespace RuneRailsMetroMap
             Trains.Clear();
             TrainTracker.Reset();
             RailGeometry.Clear();
+            RuneRailsSpeed.Clear();
             _localPresets = null;
             _received = false;
             _requests = 0;

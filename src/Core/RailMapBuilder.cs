@@ -44,7 +44,7 @@ namespace RuneRailsMetroMap.Core
     /// width. Sections that no color runs into take the color of the nearest switch, so one marker is enough for a
     /// network with sidings. Nothing depends on the order in which markers were built.
     /// </summary>
-    public sealed class RailMapBuilder
+    public sealed partial class RailMapBuilder
     {
         /// <summary>How close two track ends must be to count as joined, in metres.</summary>
         public float JoinTolerance = 0.5f;
@@ -61,16 +61,35 @@ namespace RuneRailsMetroMap.Core
             public int A, B;
             public float Length;
             public bool Used;
+            public TrackKind Kind;
+            /// <summary>Where the edge lies: its section, the distance from the section's start, and which way.</summary>
+            public int Section;
+            public float Offset;
+            public bool Reversed;
         }
 
         private sealed class Section
         {
             public readonly List<P3> Points = new List<P3>();
+            public readonly List<Edge> Edges = new List<Edge>();
             public readonly List<int> Colors = new List<int>();
             public float Length;
             public int StartNode, EndNode;
             /// <summary>The second and later colors go on the other side when this is set.</summary>
             public bool Flipped;
+
+            /// <summary>Direction of the track at a distance from the start, with a length of 1.</summary>
+            public P3 Direction(float along)
+            {
+                for (int i = 1; i < Points.Count; i++)
+                {
+                    P3 a = Points[i - 1], b = Points[i];
+                    float d = P3.Distance(a, b);
+                    if (d > 1e-4f && (d >= along || i == Points.Count - 1)) return Unit(new P3(b.X - a.X, b.Y - a.Y, b.Z - a.Z));
+                    along -= d;
+                }
+                return Unit(Leaving(true));
+            }
 
             /// <summary>Direction in which the track leaves the given end.</summary>
             public P3 Leaving(bool start)
@@ -106,14 +125,16 @@ namespace RuneRailsMetroMap.Core
         /// <summary>
         /// Adds a track piece. A switch is two paths that share an end; a crossing is two that do not.
         /// </summary>
-        public void AddPiece(params P3[][] paths)
+        public void AddPiece(params P3[][] paths) => AddPiece(TrackKind.Straight, paths);
+
+        public void AddPiece(TrackKind kind, params P3[][] paths)
         {
             int piece = _pieces++;
             foreach (P3[] path in paths)
             {
                 if (path.Length < 2) continue;
                 float length = Geometry.Length(path);
-                if (length >= 0.05f) _edges.Add(new Edge { Piece = piece, Path = path, Length = length });
+                if (length >= 0.05f) _edges.Add(new Edge { Piece = piece, Path = path, Length = length, Kind = kind });
             }
         }
 
@@ -125,18 +146,6 @@ namespace RuneRailsMetroMap.Core
             Ignore(ignoreMarkers ?? Enumerable.Empty<P3>(), result);
             Join();
 
-            // Snap the stations before the markers cut the edges, only to look at fewer edges.
-            foreach (StationInput station in stations)
-            {
-                P3 position = station.Position;
-                if (Nearest(station.Position, out P3 closest, out _) != null) position = closest;
-                else result.LooseStations++;
-                result.Map.Stations.Add(new MapStation
-                {
-                    Name = station.Name ?? "", Major = station.Major, Position = new P2(position.X, position.Z)
-                });
-            }
-
             var placed = new List<KeyValuePair<int, LineMarkerInput>>();
             foreach (LineMarkerInput marker in markers)
             {
@@ -145,10 +154,26 @@ namespace RuneRailsMetroMap.Core
                 else placed.Add(new KeyValuePair<int, LineMarkerInput>(NodeOn(edge, along), marker));
             }
 
+            // After the markers, which cut edges in two.
+            var spots = new List<KeyValuePair<Edge, float>>();
+            foreach (StationInput station in stations)
+            {
+                P3 position = station.Position;
+                Edge edge = Nearest(station.Position, out P3 closest, out float along);
+                spots.Add(new KeyValuePair<Edge, float>(edge, along));
+                if (edge != null) position = closest;
+                else result.LooseStations++;
+                result.Map.Stations.Add(new MapStation
+                {
+                    Name = station.Name ?? "", Major = station.Major, Position = new P2(position.X, position.Z)
+                });
+            }
+
             FindSections(placed);
             RunColors(presets, placed);
             FillFromSwitches();
             foreach (Section s in _sections) s.Colors.Sort();
+            FindTravelTimes(result.Map.Stations, spots);
             AlignSides();
             foreach (Section s in _sections)
             {
@@ -273,7 +298,7 @@ namespace RuneRailsMetroMap.Core
             int node = _nodes.Count;
             _nodes.Add(cut);
             P3[] rest = new[] { cut }.Concat(edge.Path.Skip(next)).ToArray();
-            _edges.Add(new Edge { Piece = edge.Piece, Path = rest, A = node, B = edge.B, Length = edge.Length - along });
+            _edges.Add(new Edge { Piece = edge.Piece, Kind = edge.Kind, Path = rest, A = node, B = edge.B, Length = edge.Length - along });
             edge.Path = edge.Path.Take(next).Concat(new[] { cut }).ToArray();
             edge.B = node;
             edge.Length = along;
@@ -311,6 +336,10 @@ namespace RuneRailsMetroMap.Core
                         bool reversed = e.A != at;
                         for (int k = 0; k < e.Path.Length; k++)
                             s.Points.Add(e.Path[reversed ? e.Path.Length - 1 - k : k]);
+                        e.Section = _sections.Count;
+                        e.Offset = s.Length;
+                        e.Reversed = reversed;
+                        s.Edges.Add(e);
                         s.Length += e.Length;
                         at = reversed ? e.A : e.B;
                         if (IsBreak(at)) break;

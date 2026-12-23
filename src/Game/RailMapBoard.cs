@@ -36,11 +36,8 @@ namespace RuneRailsMetroMap
             _terrain = new TerrainLayer(Canvas, Size);
 
             Vector2 safe = SafeSize;
-            float header = safe.y / 2f - HeaderHeight / 2f, nameWidth = safe.x * 0.66f, timeWidth = safe.x * 0.32f;
-            _name = HeaderText("Station", TextAnchor.MiddleLeft, 50);
-            WorldUi.Place(_name.rectTransform, new Vector2(-(safe.x - nameWidth) / 2f, header), new Vector2(nameWidth, HeaderHeight));
-            _time = HeaderText("Time", TextAnchor.MiddleRight, 40);
-            WorldUi.Place(_time.rectTransform, new Vector2((safe.x - timeWidth) / 2f, header), new Vector2(timeWidth, HeaderHeight));
+            _name = OutlinedText("Station", TextAnchor.MiddleLeft, 50);
+            _time = OutlinedText("Time", TextAnchor.MiddleRight, 40);
             float down = HeaderHeight + HeaderGap;
             _area = new Rect(-safe.x / 2f, -safe.y / 2f, safe.x, safe.y - down);
 
@@ -52,11 +49,9 @@ namespace RuneRailsMetroMap
             SetWorld(Saved(WorldKey));
         }
 
-        private Text HeaderText(string name, TextAnchor align, int size)
+        private Text OutlinedText(string name, TextAnchor align, int size)
         {
-            Text text = WorldUi.Text(name, Canvas, size, align);
-            WorldUi.FitText(text, 16, size);
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            Text text = HeaderText(name, align, size, HeaderHeight);
             var outline = text.gameObject.AddComponent<Outline>();
             outline.effectColor = Color.black;
             outline.effectDistance = new Vector2(2f, -2f);
@@ -69,7 +64,7 @@ namespace RuneRailsMetroMap
             _map?.Dispose();
             _map = new MapView(Canvas, new MapStyle
             {
-                LineWidth = 14f, Outline = world ? 2.5f : 0f, MinorSize = 32f, MajorSize = 46f, TrainSize = 50f,
+                LineWidth = 14f, LinePercent = Settings.BoardLineSize, Outline = world ? 2.5f : 0f, MinorSize = 32f, MajorSize = 46f, TrainSize = 50f,
                 FontSize = 28, FontPercent = Settings.BoardNameSize, LabelArea = _area, MaxLabelWidth = _area.width * 0.5f, Labels = true,
                 LabelColor = world ? Color.white : Color.black, LabelOutline = world ? Color.black : Color.white
             }, Ghost ? RailMap.Sample(WorldUi.SampleName) : null);
@@ -108,8 +103,7 @@ namespace RuneRailsMetroMap
 
             Color ink = _world ? WorldUi.Tint(Color.white, light) : Color.black;
             _name.color = _time.color = ink;
-            string time = EnvMan.instance != null ? GameClock.Format(EnvMan.instance.GetDayFraction()) : "";
-            if (_time.text != time) _time.text = time;
+            ShowTime(_time);
             DrawHere(light);
         }
 

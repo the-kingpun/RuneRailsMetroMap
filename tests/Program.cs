@@ -64,6 +64,82 @@ static class Program
         Check(Clean(many, area), "400 crowded names never overlap");
     }
 
+    static StationInput S(string name, float x, float z, float y = 0) => new StationInput { Name = name, Position = P(x, z, y) };
+
+    /// <summary>"Name=seconds" for the departure of a station that heads the given way.</summary>
+    static Departure To(RailMap m, string station, float x, float z, string line = null) =>
+        m.Stations.Single(s => s.Name == station).Departures.SingleOrDefault(d => d.Heading.X * x + d.Heading.Z * z > 0.7f &&
+            (line == null || d.Preset >= 0 && m.Presets[d.Preset].Name == line));
+    static string Names(RailMap m, Departure d) => d == null ? "" : string.Join(",", d.Stops.Select(s => m.Stations[s.Station].Name));
+
+    static float Time(TrackKind kind, float length, float rise = 0, Action<TrainPhysics> change = null)
+    {
+        var b = new RailMapBuilder();
+        change?.Invoke(b.Physics);
+        int n = (int)(length / 2f);
+        for (int i = 0; i < n; i++) b.AddPiece(kind, new[] { P(i * 2f, 0, i * rise), P(i * 2f + 2f, 0, (i + 1) * rise) });
+        RailMap m = b.Build(Presets(), new LineMarkerInput[0], new[] { S("A", 0, 0), S("B", length, 0, n * rise) }).Map;
+        return To(m, "A", 1, 0).Stops.Single().Seconds;
+    }
+
+    static void TestTimes()
+    {
+        // 8 m/s, and 8 rising to 12 m/s on straight track.
+        Check(Math.Abs(Time(TrackKind.Other, 800) - 100) < 0.1f, "800 m of plain track at 8 m/s");
+        float straight = Time(TrackKind.Straight, 1200);
+        Check(straight > 100 && straight < 102, "1200 m of straight track at nearly 12 m/s");
+        Check(Math.Abs(Time(TrackKind.Straight, 800, 0, p => p.StraightRun = false) - 100) < 0.1f, "straight track without the bonus");
+        Check(Math.Abs(Time(TrackKind.Other, 800, 0, p => p.SpeedMultiplier = 2) - 50) < 0.1f &&
+              Math.Abs(Time(TrackKind.Other, 800, 0, p => p.SpeedMultiplier = 4) - 50) < 0.1f, "speed multiplier, up to the maximum speed");
+        // 26 degrees: 8 * 0.8 - 1.5 = 4.9 m/s up, 8 * 1.5 + 1.5 = 13.5 m/s down.
+        float slope = 800 * (float)Math.Sqrt(2), up = Time(TrackKind.Other, 800, 2), down = Time(TrackKind.Other, 800, -2);
+        Check(Math.Abs(up - slope / 4.9f) < 2 && Math.Abs(down - slope / 13.5f) < 2, "uphill is slow and downhill fast");
+        Check(Math.Abs(Time(TrackKind.Other, 800, 2, p => p.Slopes = false) - slope / 8) < 0.2f, "slope effects switched off");
+        float boost = Time(TrackKind.SpeedBoost, 800), slow = Time(TrackKind.SpeedSlow, 800);
+        Check(Math.Abs(boost - 41.5f) < 1.5f && Math.Abs(slow - 56.5f) < 1.5f, "speed rails that boost or slow down");
+
+        // A line west to east with a branch at x=200, and a red and a blue part.
+        Action<RailMapBuilder> tracks = x => { Track(x, P(0, 0), P(400, 0)); Track(x, P(200, 0), P(240, 60)); };
+        var b = new RailMapBuilder();
+        tracks(b);
+        var stations = new[] { S("West", 0, 0), S("Mid", 101, 1), S("Branch", 240, 60), S("East", 400, 0), S("Far", 900, 900) };
+        RailMap m = b.Build(Presets(), new[] { M("Red", 50, 0) }, stations).Map;
+        Check(Names(m, To(m, "Mid", 1, 0)) == "Branch,East" && Names(m, To(m, "Mid", -1, 0)) == "West", "stops in both directions, nearest first");
+        Check(Names(m, To(m, "West", 1, 0)) == "Mid,Branch,East" && To(m, "West", -1, 0) == null, "a terminus has one direction");
+        Check(Names(m, To(m, "East", -1, 0)) == "Mid,West" && Names(m, To(m, "Branch", -0.5f, -0.8f)) == "Mid,West", "no reversing at a switch");
+        Check(m.Stations.Single(s => s.Name == "Far").Departures.Count == 0, "a station without track has no departures");
+
+        b = new RailMapBuilder();
+        Track(b, P(0, 0), P(400, 0));
+        m = b.Build(Presets(), new[] { M("Red", 200, 0, LineDirection.Backward), M("Blue", 200, 0, LineDirection.Forward) },
+            new[] { S("West", 0, 0), S("Mid", 200, 0), S("East", 400, 0) }).Map;
+        Check(Names(m, To(m, "West", 1, 0)) == "Mid" && Names(m, To(m, "Mid", 1, 0, "Blue")) == "East" &&
+              Names(m, To(m, "Mid", -1, 0, "Red")) == "West", "only stations on the same line, with a change where two lines meet");
+        RailMap copy = RailMap.Deserialize(m.Serialize());
+        Check(Names(copy, To(copy, "Mid", 1, 0, "Blue")) == "East" && To(copy, "Mid", 1, 0).Stops[0].Seconds == To(m, "Mid", 1, 0).Stops[0].Seconds, "save and load with travel times");
+        copy = m.WithPresets(LinePresets.Parse("New = #111111; blue = #0000FF"));
+        Check(To(copy, "Mid", 1, 0, "blue") != null && To(copy, "Mid", -1, 0) == null, "travel times follow a changed line list");
+        copy = RailMap.Deserialize(Convert.FromBase64String(Version2));
+        Check(copy.Stations.Count == 5 && copy.Stations[0].Name == "Home" && copy.Ignored.Count == 1, "reads maps from version 2");
+        Check(m.FindStation(200.5f, 1.5f, "Mid")?.Name == "Mid" && m.FindStation(200, 1, "Renamed")?.Name == "Mid" && m.FindStation(300, 0, "Mid") == null, "finds the station of a marker");
+
+        b = new RailMapBuilder();
+        Track(b, P(0, 0), P(40, 0)); Track(b, P(40, 0), P(40, 40)); Track(b, P(40, 40), P(0, 40)); Track(b, P(0, 40), P(0, 0));
+        m = b.Build(Presets(), new[] { M("Green", 0, 20, LineDirection.Both, 0, 1) }, new[] { S("One", 20, 0), S("Two", 40, 21), S("Three", 21, 40) }).Map;
+        Check(Names(m, To(m, "One", 1, 0)) == "Two,Three" && Names(m, To(m, "One", -1, 0)) == "Three,Two", "a loop leads to every station both ways");
+
+        Check(string.Join("|", new[] { 1f, 43, 58, 61, 80, 119, 594, 600, 4000 }.Select(TravelTime.Format)) ==
+              "5s|45s|1m|1m|1m 20s|2m|9m 50s|10m|67m", "rounded times");
+
+        b = new RailMapBuilder();
+        Track(b, P(0, 0), P(20000, 0));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        m = b.Build(Presets(), new[] { M("Red", 1, 0) }, Enumerable.Range(0, 60).Select(i => S("S" + i, i * 330, 0)).ToArray()).Map;
+        Console.WriteLine($"60 stations on 20 km: {watch.ElapsedMilliseconds} ms, {m.Serialize().Length} bytes");
+    }
+
+    const string Version2 = "H4sIAAAAAAAAA2NiYGBgB2LmoNQUGc1bDKzuRampebYtDAxskak5OfnlOsf/M7A45ZSm7ggHivkXJealpzJ0v2VgC87MKUstWrtqEQNbQGlRQU5qjnoDAzPQKEYGCGACk9MOQ3jTnBmgciDMwoAOPjgxMJwA4higuiZnEA1Sx4yh9sMhBC4Amu3hDKJZQeo88nNTGZHVwuyG2Q4CELNBLIhORrhLG+yBhAMQAXEDEC8A4gMOAIAAg1shAQAA";
+
     static int Main()
     {
         var presets = Presets();
@@ -169,6 +245,7 @@ static class Program
 
         Check(string.Join("|", CategoryList.Parse(" Transport, my rails ,, transport")) == "Transport|my rails" && CategoryList.Parse(" ").Single() == "Misc" && CategoryList.Parse("Misc.").Single() == "Misc", "build menu categories");
         TestLabels();
+        TestTimes();
 
         // A long name on the right-hand station must stay inside.
         var items = new List<FitItem> { new FitItem(new P2(0, 0), 10, 10, 10, 10), new FitItem(new P2(1000, 300), 10, 250, 10, 10) };

@@ -17,6 +17,8 @@ namespace RuneRailsMetroMap
         /// <summary>Names stay inside this part. Null for no limit.</summary>
         public Rect? LabelArea;
         public Color LabelColor;
+        /// <summary>The setting that makes lines thicker or thinner, in percent.</summary>
+        public ConfigEntry<int> LinePercent;
         /// <summary>Drawn around the letters, so names can be read on top of lines and terrain.</summary>
         public Color LabelOutline;
         /// <summary>False on the small corner map, where names would cover everything.</summary>
@@ -69,7 +71,6 @@ namespace RuneRailsMetroMap
             _root = Layer("RuneRailsMetroMap", parent);
             _lines = Layer("Lines", _root).gameObject.AddComponent<RailGraphic>();
             _lines.raycastTarget = false;
-            _lines.Width = style.LineWidth;
             _lines.Outline = style.Outline;
             _leaderRoot = Layer("NameLines", _root);
             _stationRoot = Layer("Stations", _root);
@@ -243,6 +244,7 @@ namespace RuneRailsMetroMap
             Version++;
             RailMap map = Map;
             _lines.Map = map;
+            _lines.Width = _style.LineWidth * _style.LinePercent.Value / 100f;
             _lines.DefaultColor = Settings.DefaultColor;
             _lines.Colors = map.Presets.ConvertAll(p => Settings.ToColor(p.Color)).ToArray();
             CreateStations(map);

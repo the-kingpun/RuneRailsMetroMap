@@ -17,6 +17,7 @@ namespace RuneRailsMetroMap
         private const string SmallRailMapName = "rrmm_rail_map_2";
         private const string LargeRailMapName = "rrmm_rail_map_8";
         private const string PlaqueName = "rrmm_name_plaque";
+        private const string EtaSignName = "rrmm_eta_sign";
 
         /// <summary>Distance from the middle of the track to the sign post, so trains pass beside it.</summary>
         public const float PostOffset = 1.5f;
@@ -83,6 +84,10 @@ namespace RuneRailsMetroMap
             GameObject plaque = Clone(PlaqueName, "woodwall");
             BuildBoard<NamePlaque>(plaque, 4f, 1f);
             Add(plaque, "plaque", "piece_plaque.png", false, Need("FineWood", 4), Need("BronzeNails", 4), Need("DeerHide", 1));
+
+            GameObject eta = Clone(EtaSignName, "woodwall");
+            BuildBoard<EtaSign>(eta, 4f, 2f);
+            Add(eta, "eta", "piece_eta.png", false, Need("FineWood", 6), Need("BronzeNails", 6), Need("DeerHide", 2));
         }
 
         public static bool IsOurs(string prefab) => Names.Contains(prefab);
@@ -349,6 +354,11 @@ namespace RuneRailsMetroMap
                 { "rrmm_piece_map8_desc", "Shows all rail lines, stations and trains. Use it to update the rail map." },
                 { "rrmm_piece_plaque", "Rail Station Name Plaque" },
                 { "rrmm_piece_plaque_desc", "Shows the name and line color of the nearest rail station." },
+                { "rrmm_piece_eta", "Rail ETA Sign" },
+                { "rrmm_piece_eta_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },
+                { "rrmm_eta_unknown", "This station is not on the rail map yet.\nUse a Rail Map to update it." },
+                { "rrmm_eta_none", "No travel times to other stations on this line.\nUse a Rail Map after building tracks." },
+                { "rrmm_sample_stop", "Station" },
                 { "rrmm_map", "Rail Map" },
                 { "rrmm_line_next", "Next line" },
                 { "rrmm_line_direction", "Change direction" },

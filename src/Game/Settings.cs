@@ -16,6 +16,8 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<int> SelfIllumination;
         public static ConfigEntry<int> MainMapNameSize;
         public static ConfigEntry<int> BoardNameSize;
+        public static ConfigEntry<int> MainMapLineSize;
+        public static ConfigEntry<int> BoardLineSize;
         public static ConfigEntry<string> BuildCategories;
         public static ConfigEntry<string> DefaultLineColor;
         public static ConfigEntry<float> StationRadius;
@@ -48,6 +50,10 @@ namespace RuneRailsMetroMap
                 new ConfigDescription("Size of the letters in percent.", size));
             BoardNameSize = config.Bind("General", "Station name size on Rail Maps", 100,
                 new ConfigDescription("Size of the letters on the map object, in percent.", size));
+            MainMapLineSize = config.Bind("General", "Main Map Line Thickness", 100,
+                new ConfigDescription("Thickness of the rail lines on the main map and the corner map, in percent.", size));
+            BoardLineSize = config.Bind("General", "Map Object Line Thickness", 100,
+                new ConfigDescription("Thickness of the rail lines on Rail Maps, in percent.", size));
             BuildCategories = config.Bind("General", "Build menu categories", "", new ConfigDescription(
                 "Categories of the build menu that show the pieces of this mod, with commas in between, as in " +
                 "Transport, Decor. A name that is not in the menu yet becomes a new category. Empty for Misc."));
@@ -136,6 +142,7 @@ namespace RuneRailsMetroMap
 
         public static Sprite Here => Get("", "here.png");
         public static Sprite Dot => Get("", "dot.png");
+        public static Sprite Arrow => Get("", "arrow.png");
 
         public static void Clear() => Cache.Clear();
 

@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.3.0.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.4.0.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -19,6 +19,7 @@ All pieces are in the Hammer (Misc, or the categories you choose in the settings
 | **Rail Ignore Track** | | |
 | **Rail Map** 2x2, 4x4 and 8x8 m | Scan the world and rebuild the map | White or world map background |
 | **Rail Station Name Plaque** 4x1 m | White or black background | |
+| **Rail ETA Sign** 4x2 m | Next line, at a station with several lines | White or black background |
 
 The markers snap to the end of a track piece. The pole stands 1.5 m to the side, with the sign parallel to the track. Rotate the piece to choose the side. While you place one, a red line shows the way from the snap point to the pole.
 
@@ -26,13 +27,15 @@ A station marker does not need a track. Placed anywhere else, it shows on the ma
 
 While you place a map or a plaque, an example on its front shows which way it faces.
 
-Tracks, line colors, stations and ignored tracks change on the map only when someone uses a Rail Map. Trains move on their own.
+Tracks, line colors, stations, travel times and ignored tracks change only when someone uses a Rail Map. Trains move on their own.
 
 **Rail Map.** Everything is scaled to fit, station names included. The top shows the time and the name of the nearest station marker. The red pin is you. The world map background shows only what you have discovered yourself or from a cartography table.
 
 **Rail Station Name Plaque.** Shows the name of the nearest station marker and the color of the nearest line marker. Without a line marker in range it uses the color that the map shows at the station.
 
-Maps and plaques are less than half as thick as a wood pole, have no border and snap at their four corners. The outer 30 cm or so stay empty, so you can frame them with poles or beams.
+**Rail ETA Sign.** Lists every station on the line of the nearest station marker, by direction, with the travel time by train. The arrows show which way the track runs as seen from the front of the sign. With more than seven stations in one direction the list turns its page every few seconds. At a station with several lines it shows the line of the nearest line marker, or the one you pick with Use. See [Travel times](#travel-times).
+
+Maps, plaques and ETA signs are less than half as thick as a wood pole, have no border and snap at their four corners. The outer 30 cm or so stay empty, so you can frame them with poles or beams.
 
 **Rail Ignore Track.** Leaves the track pieces it touches off the map: the piece it stands at, or both pieces when it stands on a joint. A train whose power cart stands there is left off too.
 
@@ -60,6 +63,15 @@ The **Rail lines only** button below it hides all other icons, your own position
 
 Every train with a power cart gets one icon, parked trains included. If a train has several power carts, the icon sits on the one that is driving.
 
+## Travel times
+
+A Rail Map sends an imaginary train along the real track, both ways from every station, using the speed rules of Rune Rails: cruising speed, the bonus for long straight track, slopes, speed rails that boost or slow down, and the speed settings of the server. So a time can differ between the two directions.
+
+- Times are in real minutes and seconds, rounded to 5 or 10 seconds.
+- Waiting is not included: stops, signals, raised bridges and other trains.
+- A train goes wherever the line's color goes without reversing, whichever way switches are set.
+- After changing tracks, speed rails or Rune Rails settings, use a Rail Map to update the times.
+
 ## Settings
 
 `BepInEx/config/runerails.metromap.cfg`
@@ -71,6 +83,8 @@ Every train with a power cart gets one icon, parked trains included. If a train 
 | Sign and Map Self-Illumination | 50 | 0 to 100. At 0, signs and maps are as bright as the day and dark at night. At 100 they always have the same medium brightness. Raise it if signs glow too much in bright places |
 | Station name size on the main map | 100 | Percent, 50 to 300 |
 | Station name size on Rail Maps | 100 | Percent, 50 to 300 |
+| Main Map Line Thickness | 100 | Percent, 50 to 300. Also for the corner map |
+| Map Object Line Thickness | 100 | Percent, 50 to 300 |
 | Build menu categories | empty | Categories that show these pieces, with commas in between, such as `Transport, Decor`. A new name becomes a new category. Empty means Misc |
 | Default color for undefined rail lines | #404040 | Hex color |
 | Station search radius | 20 | How far, in metres, Rail Maps and plaques look for station and line markers (1 to 60) |

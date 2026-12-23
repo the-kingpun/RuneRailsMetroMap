@@ -64,6 +64,12 @@ im, d = canvas()
 disc(d, 63, WHITE)
 save(im, "dot.png")
 
+# Points right. Tinted and turned by the game.
+im, d = canvas()
+d.rectangle([14 * SS, 53 * SS, 80 * SS, 75 * SS], fill=WHITE)
+d.polygon([(x * SS, y * SS) for x, y in ((66, 18), (116, 64), (66, 110))], fill=WHITE)
+save(im, "arrow.png")
+
 # Wood, 64 pixels per metre, grain upwards. Repeats in both directions.
 random.seed(7)
 size = 64
@@ -121,6 +127,23 @@ circle(23, 64, 13, BLACK)
 circle(23, 64, 10, BLUE)
 d.text((78 * SS, 64 * SS), "Station", font=font(20), fill=BLACK, anchor="mm")
 save(im, "piece_plaque.png")
+
+im, d = canvas()
+box(d, 3, 32, 125, 96, 2, DARK)
+box(d, 5, 34, 123, 94, 1, WHITE)
+d.text((10 * SS, 43 * SS), "Station", font=font(12), fill=BLACK, anchor="lm")
+d.text((118 * SS, 43 * SS), "9:41", font=font(10), fill=BLACK, anchor="rm")
+d.rectangle([10 * SS, 51 * SS, 118 * SS, 54 * SS], fill=RED)
+for left, way in ((10, -1), (67, 1)):
+    circle(left + 7, 65, 7, RED)
+    x = left + 7
+    d.polygon([(v[0] * SS, v[1] * SS) for v in ((x + way * 5, 65), (x - way * 2, 60), (x - way * 2, 70))], fill=WHITE)
+    for k in range(4):
+        y = 62 + k * 8
+        d.rectangle([(left + 18) * SS, (y - 1.5) * SS, (left + 33) * SS, (y + 1.5) * SS], fill=BLACK)
+        d.rectangle([(left + 41) * SS, (y - 1.5) * SS, (left + 50) * SS, (y + 1.5) * SS], fill=BLACK)
+        for dot in (35, 38): d.rectangle([(left + dot) * SS, y * SS, (left + dot + 1) * SS, (y + 1) * SS], fill=BLACK)
+save(im, "piece_eta.png")
 
 for n in (2, 4, 8):
     im, d = canvas()

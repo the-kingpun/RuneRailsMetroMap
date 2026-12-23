@@ -18,7 +18,7 @@ namespace RuneRailsMetroMap
         public static RailMap Run(List<LinePreset> presets, out string message)
         {
             Stopwatch watch = Stopwatch.StartNew();
-            var builder = new RailMapBuilder();
+            var builder = new RailMapBuilder { Physics = RuneRailsSpeed.Read() };
             var lines = new List<LineMarkerInput>();
             var stations = new List<StationInput>();
             var ignore = new List<P3>();
@@ -59,7 +59,7 @@ namespace RuneRailsMetroMap
                     tracks++;
                     Vector3 position = zdo.GetPosition();
                     Quaternion rotation = zdo.GetRotation();
-                    builder.AddPiece(System.Array.ConvertAll(shape, path => RailGeometry.ToWorld(path, position, rotation)));
+                    builder.AddPiece(RuneRailsSpeed.KindOf(zdo), System.Array.ConvertAll(shape, path => RailGeometry.ToWorld(path, position, rotation)));
                 }
             }
 
