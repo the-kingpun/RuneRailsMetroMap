@@ -29,11 +29,19 @@ namespace RuneRailsMetroMap
         /// <summary>The part that a frame does not cover.</summary>
         protected Vector2 SafeSize => Size - Vector2.one * (MapPieces.FrameMargin * 2f * Units);
 
+        /// <summary>
+        /// True while the piece is being placed: there is no saved object behind it. It then shows an example, so the
+        /// front can be told from the back.
+        /// </summary>
+        protected bool Ghost { get; private set; }
+
+        protected bool Saved(int key) => !Ghost && View.GetZDO().GetBool(key);
+
         protected virtual void Awake()
         {
             View = GetComponent<ZNetView>();
-            // The placement ghost has no saved object behind it.
-            if (View == null || View.GetZDO() == null || Jotunn.Managers.GUIManager.IsHeadless()) return;
+            Ghost = View == null || View.GetZDO() == null;
+            if (Jotunn.Managers.GUIManager.IsHeadless()) return;
             Units = UnitsPerMetre;
             Canvas = WorldUi.Canvas("Front", transform, Size, Units);
             Canvas.localPosition = new Vector3(0f, Height / 2f, -MapPieces.BoardDepth / 2f - 0.01f);
@@ -47,7 +55,7 @@ namespace RuneRailsMetroMap
 
         private void LateUpdate()
         {
-            if (Canvas == null || !View.IsValid()) return;
+            if (Canvas == null || !Ghost && !View.IsValid()) return;
             Camera camera = Utils.GetMainCamera();
             if (camera == null) return;
             Transform eye = camera.transform;
@@ -58,7 +66,7 @@ namespace RuneRailsMetroMap
             if (Time.time - _looked >= LookInterval)
             {
                 _looked = Time.time;
-                Station = NearestStation();
+                Station = Ghost ? null : NearestStation();
                 Look();
             }
             Draw(eye, WorldUi.Light());

@@ -13,6 +13,10 @@ namespace RuneRailsMetroMap
     {
         public static ConfigEntry<bool> Enabled;
         public static ConfigEntry<bool> AlwaysShowLabels;
+        public static ConfigEntry<int> SelfIllumination;
+        public static ConfigEntry<int> MainMapNameSize;
+        public static ConfigEntry<int> BoardNameSize;
+        public static ConfigEntry<string> BuildCategories;
         public static ConfigEntry<string> DefaultLineColor;
         public static ConfigEntry<float> StationRadius;
         public static ConfigEntry<string> MinorStationIcon;
@@ -31,8 +35,22 @@ namespace RuneRailsMetroMap
         {
             Enabled = config.Bind("General", "Enable", true,
                 "Master switch. Turns the rail map overlay on or off.");
-            AlwaysShowLabels = config.Bind("General", "Always display station labels", true,
-                "Always show station names on the map. When off, a name shows only while you point at its station.");
+            AlwaysShowLabels = config.Bind("General", "Always display station labels", true, new ConfigDescription(
+                "Always show station names on the main map and on Rail Maps. When off, a name shows only while you point " +
+                "at its station. The checkbox on the main map is the same setting.",
+                null, new ConfigurationManagerAttributes { DispName = "Always display station names" }));
+            SelfIllumination = config.Bind("General", "Sign and Map Self-Illumination", 50, new ConfigDescription(
+                "How much signs and Rail Maps ignore the light around them, in percent. At 0 they are as bright as the " +
+                "day and dark at night. At 100 they always have the same medium brightness.",
+                new AcceptableValueRange<int>(0, 100)));
+            var size = new AcceptableValueRange<int>(50, 300);
+            MainMapNameSize = config.Bind("General", "Station name size on the main map", 100,
+                new ConfigDescription("Size of the letters in percent.", size));
+            BoardNameSize = config.Bind("General", "Station name size on Rail Maps", 100,
+                new ConfigDescription("Size of the letters on the map object, in percent.", size));
+            BuildCategories = config.Bind("General", "Build menu categories", "", new ConfigDescription(
+                "Categories of the build menu that show the pieces of this mod, with commas in between, as in " +
+                "Transport, Decor. A name that is not in the menu yet becomes a new category. Empty for Misc."));
             DefaultLineColor = config.Bind("General", "Default color for undefined rail lines", "#404040",
                 "Hex color for tracks that no line marker is connected to.");
             StationRadius = config.Bind("General", "Station search radius", 20f, new ConfigDescription(

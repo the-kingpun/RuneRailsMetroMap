@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.2.1.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.3.0.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -10,7 +10,7 @@ Needs BepInEx, [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotun
 
 ## Pieces
 
-All pieces are in the Hammer (Misc) and in the Railway Hammer. They need a workbench nearby.
+All pieces are in the Hammer (Misc, or the categories you choose in the settings) and in the Railway Hammer. They need a workbench nearby.
 
 | Piece | Use | Alt + Use |
 | --- | --- | --- |
@@ -20,7 +20,11 @@ All pieces are in the Hammer (Misc) and in the Railway Hammer. They need a workb
 | **Rail Map** 2x2, 4x4 and 8x8 m | Scan the world and rebuild the map | White or world map background |
 | **Rail Station Name Plaque** 4x1 m | White or black background | |
 
-The markers snap to the end of a track piece. The pole stands 1.5 m to the side, with the sign parallel to the track. Rotate the piece to choose the side.
+The markers snap to the end of a track piece. The pole stands 1.5 m to the side, with the sign parallel to the track. Rotate the piece to choose the side. While you place one, a red line shows the way from the snap point to the pole.
+
+A station marker does not need a track. Placed anywhere else, it shows on the map right where it stands, so you can mark a station before the rails arrive.
+
+While you place a map or a plaque, an example on its front shows which way it faces.
 
 Tracks, line colors, stations and ignored tracks change on the map only when someone uses a Rail Map. Trains move on their own.
 
@@ -46,7 +50,11 @@ The order in which you build markers makes no difference.
 
 ## World map
 
-The **Rail lines only** button in the lower left corner of the large map hides all other icons, your own position included, until you press it again. The rail lines, stations and trains stay.
+Where stations are close together, their names move apart. Stations on one spot get a list of names, from north to south, and a thin line leads to names that had to move further away. If there is still no room, zoom in or point at the station.
+
+The checkbox **Always Display Station Names** in the lower left corner of the large map applies to the world map and to Rail Maps. Without it, a name shows only while you point at its station.
+
+The **Rail lines only** button below it hides all other icons, your own position included, until you press it again. The rail lines, stations and trains stay.
 
 ## Trains
 
@@ -59,7 +67,11 @@ Every train with a power cart gets one icon, parked trains included. If a train 
 | Setting | Default | |
 | --- | --- | --- |
 | Enable | true | Turns the rail map overlay on or off |
-| Always display station labels | true | When off, a name shows only while you point at the station |
+| Always display station names | true | Same as the checkbox on the large map. Called `Always display station labels` in the file |
+| Sign and Map Self-Illumination | 50 | 0 to 100. At 0, signs and maps are as bright as the day and dark at night. At 100 they always have the same medium brightness. Raise it if signs glow too much in bright places |
+| Station name size on the main map | 100 | Percent, 50 to 300 |
+| Station name size on Rail Maps | 100 | Percent, 50 to 300 |
+| Build menu categories | empty | Categories that show these pieces, with commas in between, such as `Transport, Decor`. A new name becomes a new category. Empty means Misc |
 | Default color for undefined rail lines | #404040 | Hex color |
 | Station search radius | 20 | How far, in metres, Rail Maps and plaques look for station and line markers (1 to 60) |
 | Minor station icon, Major station icon, Train icon | empty | Path to your own image |

@@ -15,7 +15,7 @@ namespace RuneRailsMetroMap
     {
         public const string Guid = "runerails.metromap";
         public const string Name = "Rune Rails Metro Map";
-        public const string Version = "0.2.1";
+        public const string Version = "0.3.0";
         public const string RuneRailsGuid = "balrond.astafaraios.BalrondRuneRails";
 
         public static ManualLogSource Log;
@@ -28,6 +28,7 @@ namespace RuneRailsMetroMap
             MapPieces.Register();
             _harmony = new Harmony(Guid);
             _harmony.PatchAll(typeof(Patches));
+            _harmony.PatchAll(typeof(BuildTags));
         }
 
         private void Update()

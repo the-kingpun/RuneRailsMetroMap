@@ -43,6 +43,7 @@ namespace RuneRailsMetroMap
             PrefabManager.OnVanillaPrefabsAvailable += Create;
             PrefabManager.OnPrefabsRegistered += AddToRailwayHammer;
             PrefabManager.OnPrefabsRegistered += UseStandardShader;
+            Settings.Changed += BuildTags.Apply;
         }
 
         private static void Create()
@@ -84,6 +85,8 @@ namespace RuneRailsMetroMap
             Add(plaque, "plaque", "piece_plaque.png", false, Need("FineWood", 4), Need("BronzeNails", 4), Need("DeerHide", 1));
         }
 
+        public static bool IsOurs(string prefab) => Names.Contains(prefab);
+
         /// <summary>Rune Rails has its own hammer. Offer the pieces there too.</summary>
         private static void AddToRailwayHammer()
         {
@@ -117,6 +120,8 @@ namespace RuneRailsMetroMap
             };
             PieceManager.Instance.AddPiece(new CustomPiece(prefab, false, config));
             Names.Add(prefab.name);
+            BuildTags.Pieces.Add(prefab.GetComponent<Piece>());
+            BuildTags.Apply();
             // Jotunn puts pieces on the solid layer. Markers must not block trains or players.
             if (marker) prefab.layer = LayerMask.NameToLayer("piece_nonsolid");
         }
@@ -249,18 +254,32 @@ namespace RuneRailsMetroMap
             new ShapeMesh().Pole(new Vector3(PostOffset, -below, 0f), PostRadius, height + below).Build(looks, "Post", _wood);
             Collider(prefab, new Vector3(PostOffset, signTop / 2f, 0f), new Vector3(0.25f, signTop, signWidth));
             SnapPoint(prefab, Vector3.zero);
+            Guide(prefab);
             return looks;
+        }
+
+        /// <summary>A red line from the snap point to the pole. The game shows it only while the piece is being placed.</summary>
+        private static void Guide(GameObject prefab)
+        {
+            if (GUIManager.IsHeadless()) return;
+            const float thick = 0.05f, knob = 0.16f;
+            GameObject guide = new ShapeMesh()
+                .Box(new Vector3(PostOffset / 2f, 0f, 0f), new Vector3(PostOffset, thick, thick))
+                .Box(Vector3.zero, new Vector3(knob, knob, knob))
+                .Build(prefab.transform, TrackMarker.GuideName, GuideLine.Material);
+            guide.AddComponent<GuideLine>();
+            guide.SetActive(false);
         }
 
         private static void BuildLineMarker(GameObject prefab)
         {
-            const float radius = 0.45f, height = 1.9f;
+            const float radius = 0.45f, height = LineMarker.DotCenter - 0.1f;
             Transform looks = Post(prefab, height - radius + 0.05f, radius * 2f, height + radius);
             var center = new Vector3(PostOffset, height, 0f);
             new ShapeMesh().Disc(center, radius, SignDepth).Build(looks, "Sign", _wood);
             // These go right through the sign, so both sides show the same thing.
-            float depth = SignDepth + Raised * 2f;
-            new ShapeMesh().Disc(center + Vector3.up * 0.1f, 0.24f, depth).Build(looks, LineMarker.DotName, Plain(0.5f, 0.5f, 0.5f));
+            const float depth = LineMarker.DotDepth;
+            new ShapeMesh().Disc(new Vector3(PostOffset, LineMarker.DotCenter, 0f), LineMarker.DotRadius, depth).Build(looks, LineMarker.DotName, Plain(0.5f, 0.5f, 0.5f));
             Material dark = Plain(0.07f, 0.06f, 0.05f);
             foreach (int way in new[] { 1, -1 })
             {
@@ -319,7 +338,7 @@ namespace RuneRailsMetroMap
                 { "rrmm_piece_line", "Rail Line Marker" },
                 { "rrmm_piece_line_desc", "Attach to a track to give its rail line a color on the map. The arrows show which way the color runs." },
                 { "rrmm_piece_station", "Rail Station Marker" },
-                { "rrmm_piece_station_desc", "Attach to a track to show a named stop on the map." },
+                { "rrmm_piece_station_desc", "Shows a named stop on the map. Snaps to a track, but works anywhere, so you can plan a station first." },
                 { "rrmm_piece_ignore", "Rail Ignore Track" },
                 { "rrmm_piece_ignore_desc", "Attach to a track to leave it, and power carts standing on it, off the map." },
                 { "rrmm_piece_map2", "Rail Map 2x2" },
@@ -347,6 +366,8 @@ namespace RuneRailsMetroMap
                 { "rrmm_map_update", "Update the rail map" },
                 { "rrmm_map_background", "White or world map background" },
                 { "rrmm_plaque_colors", "White or black background" },
+                { "rrmm_sample_station", "My Station" },
+                { "rrmm_always_names", "Always Display Station Names" },
                 { "rrmm_plaque_empty", "No named station marker nearby" },
                 { "rrmm_hide_icons", "Rail lines only" },
                 { "rrmm_show_icons", "Show all icons" },

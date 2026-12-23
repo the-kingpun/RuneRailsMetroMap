@@ -23,6 +23,47 @@ static class Program
     static float LenOf(RailMap m, string names) => m.Lines.Where(l => string.Join("+", l.Presets.OrderBy(p => p).Select(p => m.Presets[p].Name)) == (names ?? "")).Sum(Len);
     static bool Near(float a, float b) => Math.Abs(a - b) < 0.1f;
 
+    static LabelItem L(float x, float y, float width = 80, bool major = false) =>
+        new LabelItem { X = x, Y = y, Icon = major ? 14 : 10, Width = width, Height = width > 0 ? 20 : 0, Major = major };
+
+    static bool Clean(IList<LabelItem> items, Box? area = null)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (!items[i].Shown) continue;
+            if (area.HasValue && !area.Value.Contains(items[i].Label)) return false;
+            for (int k = 0; k < items.Count; k++)
+                if (items[i].Label.Overlaps(items[k].IconBox) || k != i && items[k].Shown && items[i].Label.Overlaps(items[k].Label)) return false;
+        }
+        return true;
+    }
+
+    static void TestLabels()
+    {
+        var one = new[] { L(0, 0) };
+        LabelLayout.Arrange(one, null);
+        Check(one[0].Shown && Near(one[0].Label.X0, 12) && Near(one[0].Label.CenterY, 0), "a lone name sits right of its station");
+        LabelLayout.Arrange(one, new Box(-200, -50, 50, 50));
+        Check(one[0].Label.X1 < 0 && Clean(one, new Box(-200, -50, 50, 50)), "a name at the right edge goes to the left");
+
+        var crowd = new[] { L(0, 0), L(3, 4, 120), L(-2, -5), L(1, 2, 60) };
+        LabelLayout.Arrange(crowd, null);
+        Check(crowd.All(i => i.Shown) && Clean(crowd) && crowd.Select(i => i.Label.X0).Distinct().Count() == 1 &&
+              crowd[1].Label.Y0 >= crowd[3].Label.Y1 && crowd[0].Label.Y0 >= crowd[2].Label.Y1, "stations on one spot get a list, north to south");
+
+        var row = Enumerable.Range(0, 8).Select(i => L(i * 45, 0, 90)).ToArray();
+        LabelLayout.Arrange(row, null);
+        Check(row.All(i => i.Shown) && Clean(row), "a close row of stations keeps all names apart");
+
+        var random = new Random(3);
+        var many = Enumerable.Range(0, 400).Select(i => L(random.Next(1900), random.Next(1000), i % 9 == 0 ? 0 : 50 + random.Next(120), i % 6 == 0)).ToArray();
+        var area = new Box(0, 0, 1900, 1000);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        LabelLayout.Arrange(many, area);
+        Console.WriteLine($"400 names: {watch.ElapsedMilliseconds} ms, {many.Count(i => i.Shown)} shown");
+        Check(Clean(many, area), "400 crowded names never overlap");
+    }
+
     static int Main()
     {
         var presets = Presets();
@@ -125,6 +166,9 @@ static class Program
         var changed = Rebuild(x => Track(x, P(0, 0), P(100, 0)), M("Red", 40, 0, LineDirection.Backward), M("Blue", 60, 0, LineDirection.Forward))
             .Map.WithPresets(LinePresets.Parse("New = #111111; blue = #0000FF"));
         Check(Near(LenOf(changed, "blue"), 40) && Near(LenOf(changed, null), 60), "a changed line list keeps lines by name and drops removed ones");
+
+        Check(string.Join("|", CategoryList.Parse(" Transport, my rails ,, transport")) == "Transport|my rails" && CategoryList.Parse(" ").Single() == "Misc" && CategoryList.Parse("Misc.").Single() == "Misc", "build menu categories");
+        TestLabels();
 
         // A long name on the right-hand station must stay inside.
         var items = new List<FitItem> { new FitItem(new P2(0, 0), 10, 10, 10, 10), new FitItem(new P2(1000, 300), 10, 250, 10, 10) };

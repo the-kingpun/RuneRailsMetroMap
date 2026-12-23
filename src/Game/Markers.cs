@@ -12,13 +12,50 @@ namespace RuneRailsMetroMap
         protected ZNetView View;
         private float _attachedChecked = -10f;
         private bool _attached;
+        private float _light = -1f;
+
+        /// <summary>The game shows a part with this name only while a piece is being placed.</summary>
+        public const string GuideName = "_GhostOnly";
 
         protected virtual void Awake()
         {
             View = GetComponent<ZNetView>();
-            // The placement ghost has no saved object behind it.
-            if (View == null || View.GetZDO() == null) return;
+            if (Ghost)
+            {
+                // The game does this too, but other building mods make their own previews.
+                Transform guide = transform.Find(GuideName);
+                if (guide != null) guide.gameObject.SetActive(true);
+                return;
+            }
             InvokeRepeating(nameof(Refresh), 0f, 1f);
+        }
+
+        /// <summary>True while the piece is being placed: there is no saved object behind it.</summary>
+        protected bool Ghost => View == null || View.GetZDO() == null;
+
+        private void Update()
+        {
+            if (GUIManager.IsHeadless()) return;
+            float light = WorldUi.Light();
+            if (Mathf.Abs(light - _light) < 0.005f) return;
+            _light = light;
+            Paint(light);
+        }
+
+        /// <summary>Colors the parts that do not take their light from the world.</summary>
+        protected virtual void Paint(float light) { }
+
+        protected void PaintAgain() => _light = -1f;
+
+        /// <summary>A flat drawing on one side of the sign, which is the way it faces.</summary>
+        protected RectTransform Face(Vector3 side, float height, float depth, Vector2 size)
+        {
+            const float unitsPerMetre = 300f, inFront = 0.008f;
+            RectTransform canvas = WorldUi.Canvas("Face", transform, size * unitsPerMetre, unitsPerMetre);
+            canvas.localPosition = new Vector3(MapPieces.PostOffset, height, 0f) + side * (depth / 2f + inFront);
+            // UI is read looking along its forward direction.
+            canvas.localRotation = Quaternion.LookRotation(-side);
+            return canvas;
         }
 
         protected abstract void Refresh();
@@ -48,6 +85,8 @@ namespace RuneRailsMetroMap
     public sealed class LineMarker : TrackMarker
     {
         public const string DotName = "Dot", ForwardName = "ArrowForward", BackwardName = "ArrowBackward";
+        /// <summary>The colored part of the sign, in metres.</summary>
+        public const float DotRadius = 0.24f, DotDepth = 0.184f, DotCenter = 2f;
         public static readonly int LineKey = "rrmm_line".GetStableHashCode();
         private static readonly int DirectionKey = "rrmm_line_direction".GetStableHashCode();
 
@@ -56,14 +95,34 @@ namespace RuneRailsMetroMap
 
         private Material _dot;
         private GameObject _forward, _backward;
+        private readonly List<Image> _faces = new List<Image>();
+        private Color _color;
 
         protected override void Awake()
         {
             _dot = transform.Find("New/" + DotName).GetComponent<MeshRenderer>().material;
             _forward = transform.Find("New/" + ForwardName).gameObject;
             _backward = transform.Find("New/" + BackwardName).gameObject;
+            if (!GUIManager.IsHeadless())
+            {
+                foreach (Vector3 side in new[] { Vector3.right, Vector3.left })
+                {
+                    RectTransform canvas = Face(side, DotCenter, DotDepth, Vector2.one * DotRadius * 2f);
+                    Image face = WorldUi.Add<Image>("Dot", canvas);
+                    face.sprite = Icons.Dot;
+                    WorldUi.Place(face.rectTransform, Vector2.zero, canvas.sizeDelta);
+                    _faces.Add(face);
+                }
+            }
             base.Awake();
-            if (View != null && View.GetZDO() != null) All.Add(this);
+            _color = Color;
+            _dot.mainTexture = Icons.Solid(_color);
+            if (!Ghost) All.Add(this);
+        }
+
+        protected override void Paint(float light)
+        {
+            foreach (Image face in _faces) face.color = WorldUi.Tint(_color, light);
         }
 
         private void OnDestroy()
@@ -91,6 +150,7 @@ namespace RuneRailsMetroMap
         {
             get
             {
+                if (Ghost) return Settings.ToColor(MapNetwork.Presets[0].Color);
                 string line = View.IsValid() ? Line : "";
                 LinePreset preset = MapNetwork.Presets.Find(p => p.Name == line);
                 return preset != null ? Settings.ToColor(preset.Color) : Settings.DefaultColor;
@@ -114,7 +174,11 @@ namespace RuneRailsMetroMap
             LineDirection direction = DirectionOf(View.GetZDO());
             _forward.SetActive((direction & LineDirection.Forward) != 0);
             _backward.SetActive((direction & LineDirection.Backward) != 0);
-            _dot.mainTexture = Icons.Solid(Color);
+            Color color = Color;
+            if (color == _color) return;
+            _color = color;
+            _dot.mainTexture = Icons.Solid(color);
+            PaintAgain();
         }
 
         public override string GetHoverName() => "$rrmm_piece_line";
@@ -160,7 +224,7 @@ namespace RuneRailsMetroMap
     public sealed class StationMarker : TrackMarker, TextReceiver
     {
         /// <summary>The white part of the sign, in metres.</summary>
-        public const float PlateWidth = 1.5f, PlateHeight = 0.4f, PlateDepth = 0.184f, PlateCenter = 2f;
+        public const float PlateWidth = 1.5f, PlateHeight = 0.4f, PlateDepth = 0.17f, PlateCenter = 2f;
         public static readonly int NameKey = "rrmm_station_name".GetStableHashCode();
         public static readonly int MajorKey = "rrmm_station_major".GetStableHashCode();
         private const int MaxNameLength = 40;
@@ -169,6 +233,7 @@ namespace RuneRailsMetroMap
         public static readonly List<StationMarker> All = new List<StationMarker>();
 
         private readonly List<Text> _plates = new List<Text>();
+        private readonly List<Image> _papers = new List<Image>();
 
         protected override void Awake()
         {
@@ -178,7 +243,13 @@ namespace RuneRailsMetroMap
                 _plates.Add(Plate(Vector3.left));
             }
             base.Awake();
-            if (View != null && View.GetZDO() != null) All.Add(this);
+            if (Ghost) foreach (Text plate in _plates) plate.text = WorldUi.SampleName;
+            else All.Add(this);
+        }
+
+        protected override void Paint(float light)
+        {
+            foreach (Image paper in _papers) paper.color = WorldUi.Tint(Color.white, light);
         }
 
         private void OnDestroy() => All.Remove(this);
@@ -186,11 +257,10 @@ namespace RuneRailsMetroMap
         /// <summary>The name on one side of the sign.</summary>
         private Text Plate(Vector3 side)
         {
-            const float unitsPerMetre = 300f;
-            RectTransform canvas = WorldUi.Canvas("Name", transform, new Vector2(PlateWidth, PlateHeight) * unitsPerMetre, unitsPerMetre);
-            canvas.localPosition = new Vector3(MapPieces.PostOffset, PlateCenter, 0f) + side * (PlateDepth / 2f + 0.004f);
-            // UI is read looking along its forward direction.
-            canvas.localRotation = Quaternion.LookRotation(-side);
+            RectTransform canvas = Face(side, PlateCenter, PlateDepth, new Vector2(PlateWidth, PlateHeight));
+            Image paper = WorldUi.Add<Image>("Paper", canvas);
+            WorldUi.Place(paper.rectTransform, Vector2.zero, canvas.sizeDelta);
+            _papers.Add(paper);
             Text text = WorldUi.Text("Text", canvas, 64, TextAnchor.MiddleCenter);
             WorldUi.Place(text.rectTransform, Vector2.zero, canvas.sizeDelta - new Vector2(24f, 12f));
             WorldUi.FitText(text, 18, 64);
@@ -216,7 +286,7 @@ namespace RuneRailsMetroMap
             string help = Localization.instance.Localize(
                 "\n" + (IsMajor ? "$rrmm_station_major" : "$rrmm_station_minor") +
                 "\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_station_rename" +
-                "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_station_type" + AttachWarning());
+                "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_station_type");
             // The name is player text: no markup and no translation tokens.
             return (station.Length > 0
                 ? "<noparse>" + station.Replace("<", "\u2039") + "</noparse>"

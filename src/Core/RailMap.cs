@@ -61,6 +61,34 @@ namespace RuneRailsMetroMap.Core
             };
         }
 
+        /// <summary>A small made-up network, shown on a Rail Map while it is being placed.</summary>
+        public static RailMap Sample(string station)
+        {
+            MapLine Line(int preset, params float[] xz)
+            {
+                var line = new MapLine { Presets = new[] { preset }, Points = new List<P2>() };
+                for (int i = 0; i < xz.Length; i += 2) line.Points.Add(new P2(xz[i], xz[i + 1]));
+                return line;
+            }
+            MapStation Stop(string name, bool major, float x, float z) =>
+                new MapStation { Name = name, Major = major, Position = new P2(x, z) };
+            return new RailMap
+            {
+                Presets = LinePresets.Parse(LinePresets.Default),
+                Lines =
+                {
+                    Line(0, -300, 0, 300, 0),
+                    Line(1, 0, 0, 0, 120, 100, 220, 260, 220),
+                    Line(3, 0, 0, -120, -120, -120, -240, 200, -240)
+                },
+                Stations =
+                {
+                    Stop(station, true, 0, 0), Stop("", false, -300, 0), Stop("", false, 300, 0),
+                    Stop("", false, 260, 220), Stop("", false, 200, -240)
+                }
+            };
+        }
+
         public byte[] Serialize()
         {
             using (var ms = new MemoryStream())

@@ -54,12 +54,22 @@ namespace RuneRailsMetroMap
             rect.anchoredPosition = center;
         }
 
-        /// <summary>UI is not lit by the world, so dim it at night by hand.</summary>
+        /// <summary>Readable by day and by night, and too dark for the game to add a glow.</summary>
+        private const float SteadyLight = 0.6f;
+
+        /// <summary>
+        /// Brightness for everything on signs and maps. UI is not lit by the world, so this follows the daylight by
+        /// hand, as far as the self-illumination setting lets it.
+        /// </summary>
         public static float Light()
         {
             Color c = RenderSettings.ambientLight;
-            return Mathf.Clamp(Mathf.Max(c.r, c.g, c.b) * 1.6f, 0.35f, 1f);
+            float world = Mathf.Clamp(Mathf.Max(c.r, c.g, c.b) * 1.6f, 0.35f, 1f);
+            return Mathf.Lerp(world, SteadyLight, Settings.SelfIllumination.Value / 100f);
         }
+
+        /// <summary>The name on signs and maps that are still being placed.</summary>
+        public static string SampleName => Localization.instance.Localize("$rrmm_sample_station");
 
         public static Color Tint(Color color, float light) => new Color(color.r * light, color.g * light, color.b * light, color.a);
     }

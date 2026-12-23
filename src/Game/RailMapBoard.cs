@@ -49,7 +49,7 @@ namespace RuneRailsMetroMap
             _here.rectTransform.sizeDelta = new Vector2(HereWidth, HereHeight);
             // The tip points at the spot.
             _here.rectTransform.pivot = new Vector2(0.5f, 0f);
-            SetWorld(View.GetZDO().GetBool(WorldKey));
+            SetWorld(Saved(WorldKey));
         }
 
         private Text HeaderText(string name, TextAnchor align, int size)
@@ -70,9 +70,9 @@ namespace RuneRailsMetroMap
             _map = new MapView(Canvas, new MapStyle
             {
                 LineWidth = 14f, Outline = world ? 2.5f : 0f, MinorSize = 32f, MajorSize = 46f, TrainSize = 50f,
-                FontSize = 28, MaxLabelWidth = _area.width * 0.5f, Labels = true,
+                FontSize = 28, FontPercent = Settings.BoardNameSize, LabelArea = _area, MaxLabelWidth = _area.width * 0.5f, Labels = true,
                 LabelColor = world ? Color.white : Color.black, LabelOutline = world ? Color.black : Color.white
-            });
+            }, Ghost ? RailMap.Sample(WorldUi.SampleName) : null);
             _map.PlaceAfter(_terrain.Transform);
             foreach (Text text in new[] { _name, _time }) text.GetComponent<Outline>().enabled = world;
             _terrain.Show(world);
@@ -87,13 +87,13 @@ namespace RuneRailsMetroMap
 
         protected override void Look()
         {
-            string station = Station != null ? Station.GetText() : "";
+            string station = Ghost ? WorldUi.SampleName : Station != null ? Station.GetText() : "";
             if (_name.text != station) _name.text = station;
         }
 
         protected override void Draw(Transform eye, float light)
         {
-            bool world = View.GetZDO().GetBool(WorldKey);
+            bool world = Saved(WorldKey);
             if (world != _world) SetWorld(world);
 
             _map.Prepare();
@@ -116,7 +116,7 @@ namespace RuneRailsMetroMap
         private void DrawHere(float light)
         {
             Player player = Player.m_localPlayer;
-            bool show = player != null && Settings.Enabled.Value;
+            bool show = player != null && Settings.Enabled.Value && !Ghost;
             if (_here.gameObject.activeSelf != show) _here.gameObject.SetActive(show);
             if (!show) return;
             Vector3 world = player.transform.position;
@@ -145,12 +145,12 @@ namespace RuneRailsMetroMap
         {
             var others = new List<FitItem>();
             float half = _map.TrainSize / 2f;
-            foreach (MapLine line in MapNetwork.Map.Lines)
+            foreach (MapLine line in _map.Map.Lines)
             foreach (P2 p in line.Points) others.Add(new FitItem(p, half, half, half, half));
-            Vector3 here = transform.position;
+            Vector3 here = Ghost ? Vector3.zero : transform.position;
             others.Add(new FitItem(new P2(here.x, here.z), HereWidth / 2f, HereWidth / 2f, 0f, HereHeight));
-            _map.PlaceLabels(MapFit.Arrange(_map.StationItems(false), _map.StationItems(true), others, _area.width, _area.height,
-                Mathf.Min(_area.width, _area.height) / SmallestSpan, out float scale, out float x, out float y));
+            MapFit.Arrange(_map.StationItems(false), _map.StationItems(true), others, _area.width, _area.height,
+                Mathf.Min(_area.width, _area.height) / SmallestSpan, out float scale, out float x, out float y);
             return new Projection { ScaleX = scale, ScaleY = scale, OffsetX = _area.center.x + x, OffsetY = _area.center.y + y };
         }
 

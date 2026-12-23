@@ -14,7 +14,7 @@ namespace RuneRailsMetroMap
 
         protected override float UnitsPerMetre => 250f;
 
-        private bool Dark => View.GetZDO().GetBool(DarkKey);
+        private bool Dark => Saved(DarkKey);
 
         protected override void Create()
         {
@@ -41,11 +41,12 @@ namespace RuneRailsMetroMap
 
         protected override void Look()
         {
-            _color = LineColor();
-            string station = Station != null ? Station.GetText() : "";
+            bool shown = Station != null || Ghost;
+            _color = Ghost ? Settings.ToColor(MapNetwork.Presets[0].Color) : LineColor();
+            string station = Ghost ? WorldUi.SampleName : Station != null ? Station.GetText() : "";
             if (_name.text != station) _name.text = station;
-            _dot.gameObject.SetActive(Station != null);
-            _stroke.gameObject.SetActive(Station != null);
+            _dot.gameObject.SetActive(shown);
+            _stroke.gameObject.SetActive(shown);
         }
 
         protected override void Draw(Transform eye, float light)

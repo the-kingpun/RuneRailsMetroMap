@@ -65,7 +65,8 @@ namespace RuneRailsMetroMap
 
             BuildResult result = builder.Build(presets, lines, stations, ignore);
             message = $"$rrmm_msg_done\n{tracks - result.IgnoredPieces} $rrmm_tracks, {stations.Count} $rrmm_stations";
-            int loose = result.LooseLineMarkers + result.LooseStations + result.LooseIgnoreMarkers;
+            // Stations may stand anywhere. The other markers do nothing without a track.
+            int loose = result.LooseLineMarkers + result.LooseIgnoreMarkers;
             if (loose > 0) message += $"\n{loose} $rrmm_loose_markers";
             if (result.IgnoredPieces > 0) message += $"\n{result.IgnoredPieces} $rrmm_ignored";
             Plugin.Log.LogInfo($"Rail map: {tracks} tracks, {result.IgnoredPieces} ignored, {lines.Count} line markers, {stations.Count} stations, " +
