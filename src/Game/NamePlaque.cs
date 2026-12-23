@@ -22,7 +22,11 @@ namespace RuneRailsMetroMap
         private List<Color> _colors = new List<Color>();
         private Text _name;
 
-        protected override float UnitsPerMetre => 250f;
+        /// <summary>The writing area is equally tall in canvas units on every size, so the name grows with the plaque.</summary>
+        protected override float UnitsPerMetre => 125f / (Height - Margin * 2f);
+
+        /// <summary>Large plaques are there to be read from afar.</summary>
+        protected override float ViewDistance => base.ViewDistance * Mathf.Max(1f, Height);
 
         private bool Dark => Saved(DarkKey);
 

@@ -13,7 +13,6 @@ namespace RuneRailsMetroMap
     public abstract class Board : MonoBehaviour, Hoverable, Interactable
     {
         public const string SlabName = "Slab";
-        private const float ViewDistance = 60f;
         private const float LookInterval = 1f;
 
         /// <summary>Size in metres. Set on the prefab.</summary>
@@ -28,9 +27,13 @@ namespace RuneRailsMetroMap
         private float _looked = -LookInterval;
 
         protected abstract float UnitsPerMetre { get; }
+        /// <summary>From farther away, in metres, the front is blank.</summary>
+        protected virtual float ViewDistance => 60f;
         protected Vector2 Size => new Vector2(Width, Height) * Units;
+        /// <summary>Empty edge in metres. Boards under a metre tall have no room for a frame.</summary>
+        protected float Margin => Height < 1f ? 0.07f : MapPieces.FrameMargin;
         /// <summary>The part that a frame does not cover.</summary>
-        protected Vector2 SafeSize => Size - Vector2.one * (MapPieces.FrameMargin * 2f * Units);
+        protected Vector2 SafeSize => Size - Vector2.one * (Margin * 2f * Units);
 
         /// <summary>
         /// True while the piece is being placed: there is no saved object behind it. It then shows an example, so the

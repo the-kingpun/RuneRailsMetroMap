@@ -120,13 +120,15 @@ for a, b in (((44, 26), (84, 66)), ((84, 26), (44, 66))):
     d.line([a[0] * SS, a[1] * SS, b[0] * SS, b[1] * SS], fill=(190, 30, 24, 255), width=12 * SS)
 save(im, "piece_ignore.png")
 
-im, d = canvas()
-box(d, 3, 44, 125, 84, 2, DARK)
-box(d, 5, 46, 123, 82, 1, WHITE)
-circle(23, 64, 13, BLACK)
-circle(23, 64, 10, BLUE)
-d.text((78 * SS, 64 * SS), "Station", font=font(20), fill=BLACK, anchor="mm")
-save(im, "piece_plaque.png")
+for token, label in (("05", "0.5x2"), ("1", "1x4"), ("2", "2x8"), ("4", "4x16")):
+    im, d = canvas()
+    box(d, 3, 24, 125, 64, 2, DARK)
+    box(d, 5, 26, 123, 62, 1, WHITE)
+    circle(23, 44, 13, BLACK)
+    circle(23, 44, 10, BLUE)
+    d.text((78 * SS, 44 * SS), "Station", font=font(20), fill=BLACK, anchor="mm")
+    d.text((64 * SS, 100 * SS), label, font=font(28), fill=BLACK, anchor="mm", stroke_width=3 * SS, stroke_fill=WHITE)
+    save(im, f"piece_plaque{token}.png")
 
 for n in (1, 2, 3, 4):
     im, d = canvas()

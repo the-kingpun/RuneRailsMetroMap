@@ -16,6 +16,7 @@ namespace RuneRailsMetroMap
         private const string RailMapName = "rrmm_rail_map";
         private const string SmallRailMapName = "rrmm_rail_map_2";
         private const string LargeRailMapName = "rrmm_rail_map_8";
+        /// <summary>The 1x4 plaque. Placed plaques depend on the name.</summary>
         private const string PlaqueName = "rrmm_name_plaque";
         /// <summary>The 2x4 sign. Placed signs depend on the name.</summary>
         private const string EtaSignName = "rrmm_eta_sign";
@@ -82,9 +83,19 @@ namespace RuneRailsMetroMap
                     Need("FineWood", map.Wood), Need("BronzeNails", map.Nails), Need("DeerHide", map.Hide));
             }
 
-            GameObject plaque = Clone(PlaqueName, "woodwall");
-            BuildBoard<NamePlaque>(plaque, 4f, 1f);
-            Add(plaque, "plaque", "piece_plaque.png", false, Need("FineWood", 4), Need("BronzeNails", 4), Need("DeerHide", 1));
+            foreach (var sign in new[]
+                     {
+                         new { Name = PlaqueName + "_05", Token = "plaque05", Height = 0.5f, Wood = 2, Nails = 2, Hide = 1 },
+                         new { Name = PlaqueName, Token = "plaque1", Height = 1f, Wood = 4, Nails = 4, Hide = 1 },
+                         new { Name = PlaqueName + "_2", Token = "plaque2", Height = 2f, Wood = 10, Nails = 10, Hide = 4 },
+                         new { Name = PlaqueName + "_4", Token = "plaque4", Height = 4f, Wood = 20, Nails = 20, Hide = 10 }
+                     })
+            {
+                GameObject plaque = Clone(sign.Name, "woodwall");
+                BuildBoard<NamePlaque>(plaque, sign.Height * 4f, sign.Height);
+                Add(plaque, sign.Token, "piece_" + sign.Token + ".png", false,
+                    Need("FineWood", sign.Wood), Need("BronzeNails", sign.Nails), Need("DeerHide", sign.Hide));
+            }
 
             foreach (var sign in new[]
                      {
@@ -364,7 +375,14 @@ namespace RuneRailsMetroMap
                 { "rrmm_piece_map8", "Rail Map 8x8" },
                 { "rrmm_piece_map8_desc", "Shows all rail lines, stations and trains. Use it to update the rail map." },
                 { "rrmm_piece_plaque", "Rail Station Name Plaque" },
-                { "rrmm_piece_plaque_desc", "Shows the name and line colors of the nearest rail station." },
+                { "rrmm_piece_plaque05", "Rail Station Name Plaque 0.5x2" },
+                { "rrmm_piece_plaque05_desc", "Shows the name and line colors of the nearest rail station." },
+                { "rrmm_piece_plaque1", "Rail Station Name Plaque 1x4" },
+                { "rrmm_piece_plaque1_desc", "Shows the name and line colors of the nearest rail station." },
+                { "rrmm_piece_plaque2", "Rail Station Name Plaque 2x8" },
+                { "rrmm_piece_plaque2_desc", "Shows the name and line colors of the nearest rail station." },
+                { "rrmm_piece_plaque4", "Rail Station Name Plaque 4x16" },
+                { "rrmm_piece_plaque4_desc", "Shows the name and line colors of the nearest rail station." },
                 { "rrmm_piece_eta", "Rail ETA Sign" },
                 { "rrmm_piece_eta1", "Rail ETA Sign 1x2" },
                 { "rrmm_piece_eta1_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },
