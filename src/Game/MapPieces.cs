@@ -364,7 +364,7 @@ namespace RuneRailsMetroMap
                 { "rrmm_piece_map8", "Rail Map 8x8" },
                 { "rrmm_piece_map8_desc", "Shows all rail lines, stations and trains. Use it to update the rail map." },
                 { "rrmm_piece_plaque", "Rail Station Name Plaque" },
-                { "rrmm_piece_plaque_desc", "Shows the name and line color of the nearest rail station." },
+                { "rrmm_piece_plaque_desc", "Shows the name and line colors of the nearest rail station." },
                 { "rrmm_piece_eta", "Rail ETA Sign" },
                 { "rrmm_piece_eta1", "Rail ETA Sign 1x2" },
                 { "rrmm_piece_eta1_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },
