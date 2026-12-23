@@ -25,6 +25,8 @@ namespace RuneRailsMetroMap.Core
         }
 
         private Dictionary<int, List<Spot>> _atNode, _inSection;
+        private List<Spot>[] _spots;
+        private List<P3> _stationMarkers;
 
         /// <summary>A train that is about to enter a section.</summary>
         private struct Arrival : IComparable<Arrival>
@@ -45,7 +47,8 @@ namespace RuneRailsMetroMap.Core
         {
             _atNode = new Dictionary<int, List<Spot>>();
             _inSection = new Dictionary<int, List<Spot>>();
-            var spots = new List<Spot>[stations.Count];
+            var spots = _spots = new List<Spot>[stations.Count];
+            _stationMarkers = markers;
             for (int i = 0; i < stations.Count; i++)
             {
                 spots[i] = FindSpots(i, markers[i]);

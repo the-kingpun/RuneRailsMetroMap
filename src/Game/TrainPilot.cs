@@ -1,0 +1,510 @@
+using System.Collections.Generic;
+using System.Linq;
+using BalrondCargoSystems;
+using HarmonyLib;
+using RuneRailsMetroMap.Core;
+using UnityEngine;
+
+namespace RuneRailsMetroMap
+{
+    /// <summary>
+    /// Sits on every power cart and takes its train to a chosen station. Rune Rails still moves the train, on the
+    /// computer that owns the engine. This sets the switches, leaves out the stops on the way, and can have the engine
+    /// push its carts, which Rune Rails cannot do by itself. The trip is saved with the engine.
+    /// </summary>
+    public sealed class TrainPilot : MonoBehaviour
+    {
+        private const string RpcSetTrip = "RRMM_SetTrip", RpcCancel = "RRMM_CancelTrip", RpcDepart = "RRMM_Depart", RpcSay = "RRMM_Say";
+        /// <summary>How long a train waits for someone to sit down, in seconds.</summary>
+        private const int BoardingTime = 60;
+        /// <summary>Switches move when a cart is this close, in metres.</summary>
+        private const float SwitchDistance = 14f;
+        /// <summary>And move back when all carts are this far away again.</summary>
+        private const float SwitchClear = 8f;
+        private const float TurnPause = 1.5f;
+
+        private static readonly int RouteKey = "rrmm_route".GetStableHashCode(), LegKey = "rrmm_leg".GetStableHashCode(),
+            StepKey = "rrmm_step".GetStableHashCode(), PushKey = "rrmm_push".GetStableHashCode(), TurnKey = "rrmm_turn".GetStableHashCode(),
+            WaitKey = "rrmm_wait".GetStableHashCode(), HoldKey = "rrmm_hold".GetStableHashCode();
+
+        private struct MovedSwitch { public BCSRailPiece Rail; public BCSRailSwitchDirection Before; }
+
+        private BCSTrainRuntime _train;
+        private BCSCartRoot _engine;
+        private ZNetView _view;
+        private string _text = "";
+        private TrainRoute _route;
+        private readonly List<MovedSwitch> _moved = new List<MovedSwitch>();
+        private readonly HashSet<string> _set = new HashSet<string>();
+        private bool _stopping;
+        private float _turnAt, _nextLook;
+
+        public static TrainPilot Of(Component cart) => cart != null ? cart.GetComponent<TrainPilot>() : null;
+
+        private void Awake()
+        {
+            _train = GetComponent<BCSTrainRuntime>();
+            _engine = GetComponent<BCSCartRoot>();
+            _view = GetComponent<ZNetView>();
+            if (_view == null || _view.GetZDO() == null || _train == null || _engine == null)
+            {
+                enabled = false;
+                return;
+            }
+            _view.Register<string, string>(RpcSetTrip, OnSetTrip);
+            _view.Register(RpcCancel, OnCancel);
+            _view.Register(RpcDepart, OnDepart);
+            _view.Register<string>(RpcSay, OnSay);
+        }
+
+        private ZDO Zdo => _view != null && _view.IsValid() ? _view.GetZDO() : null;
+        private bool Owner => Zdo != null && _view.IsOwner();
+
+        /// <summary>The trip this engine is on, or null.</summary>
+        public TrainRoute Route
+        {
+            get
+            {
+                string text = Zdo?.GetString(RouteKey) ?? "";
+                if (text != _text)
+                {
+                    _text = text;
+                    _route = TrainRoute.Parse(text);
+                }
+                return _route;
+            }
+        }
+
+        private RouteLeg Leg
+        {
+            get
+            {
+                int leg = Zdo?.GetInt(LegKey) ?? 0;
+                return Route != null && leg >= 0 && leg < Route.Legs.Count ? Route.Legs[leg] : null;
+            }
+        }
+
+        private bool LastLeg => Route != null && Zdo.GetInt(LegKey) >= Route.Legs.Count - 1;
+
+        /// <summary>The train stands and waits for its passenger.</summary>
+        private bool Waiting => Route != null && Zdo.GetLong(WaitKey) != 0L;
+
+        /// <summary>The engine drives backwards, behind its carts.</summary>
+        internal bool Pushing => Zdo != null && Zdo.GetBool(PushKey) && _engine.IsRunning();
+
+        internal bool OnTrip => Leg != null;
+
+        // What players ask for
+
+        public void RequestTrip(string route, string rail) => _view.InvokeRPC(RpcSetTrip, route, rail);
+
+        public void RequestCancel() => _view.InvokeRPC(RpcCancel);
+
+        private void OnSetTrip(long sender, string route, string rail)
+        {
+            if (!Owner) return;
+            if (_engine.IsRunning() || _engine.GetCurrentRailId() != rail || !_engine.CanBeDominantEngine())
+            {
+                Trips.Tell(sender, "$rrmm_trip_left");
+                return;
+            }
+            ClearOthers();
+            ZDO zdo = Zdo;
+            zdo.Set(RouteKey, route);
+            zdo.Set(LegKey, 0);
+            zdo.Set(StepKey, 0);
+            zdo.Set(TurnKey, false);
+            zdo.Set(HoldKey, "");
+            zdo.Set(WaitKey, Now + BoardingTime);
+            _stopping = false;
+            if (Route == null) return;
+            Trips.Tell(sender, "$rrmm_trip_set " + Trips.Safe(Route.Station) + "\n$rrmm_trip_board");
+        }
+
+        private void OnCancel(long sender)
+        {
+            if (!Owner || Route == null) return;
+            Trips.Tell(sender, "$rrmm_trip_cancelled");
+            GiveUp();
+        }
+
+        private void OnDepart(long sender)
+        {
+            if (Owner && Waiting && !_engine.IsRunning() && _train.CanRestartAfterTimedStop()) _engine.StartTrain();
+        }
+
+        private void OnSay(long sender, string text)
+        {
+            Player player = Player.m_localPlayer;
+            if (player != null && IsAboard(_engine, player)) player.Message(MessageHud.MessageType.Center, text);
+        }
+
+        private void Say(string text) => _view.InvokeRPC(ZNetView.Everybody, RpcSay, text);
+
+        public static bool IsAboard(BCSCartRoot cart, Player player) =>
+            player.IsAttached() && cart.BuildConnectedTrainChain().Any(c => c != null && BCSCommonUtility.IsPlayerUsingChair(c.m_chair, player));
+
+        private static long Now => (long)ZNet.instance.GetTimeSeconds();
+
+        // The course of a trip, on the computer that owns the engine
+
+        private void Update()
+        {
+            if (Time.time < _nextLook || Zdo == null) return;
+            _nextLook = Time.time + 0.5f;
+            if (Waiting)
+            {
+                Player player = Player.m_localPlayer;
+                if (player != null && IsAboard(_engine, player)) _view.InvokeRPC(RpcDepart);
+                // Nobody came. The train goes back to its usual service.
+                else if (Owner && Now > Zdo.GetLong(WaitKey)) Clear();
+            }
+            if (Owner) RestoreSwitches();
+        }
+
+        private void FixedUpdate()
+        {
+            if (!Owner || !Zdo.GetBool(TurnKey) || _engine.IsRunning()) return;
+            if (_turnAt <= 0f) _turnAt = Time.time + TurnPause;
+            if (Time.time < _turnAt || !_train.CanRestartAfterTimedStop()) return;
+            _engine.StartTrain();
+        }
+
+        /// <summary>The engine has just been started, by whoever or whatever.</summary>
+        internal void Started()
+        {
+            if (!Owner || !_engine.IsRunning() || _engine.GetActiveEngineId() != _engine.GetCartId()) return;
+            ClearOthers();
+            ZDO zdo = Zdo;
+            RouteLeg leg = Leg;
+            bool push = leg != null && leg.Push;
+            if (zdo.GetBool(PushKey) != push) zdo.Set(PushKey, push);
+            if (zdo.GetString(HoldKey).Length > 0) zdo.Set(HoldKey, "");
+            _stopping = false;
+            _turnAt = 0f;
+            if (push) _engine.SetTravelReversedOnRail(!_engine.GetDerivedTravelReversedOnRail());
+            if (leg == null) return;
+            zdo.Set(WaitKey, 0L);
+            zdo.Set(TurnKey, false);
+        }
+
+        /// <summary>Only one engine of a train can have a trip.</summary>
+        private void ClearOthers()
+        {
+            foreach (BCSCartRoot cart in _engine.BuildConnectedTrainChain().ToArray())
+            {
+                TrainPilot other = Of(cart);
+                if (other == null || other == this || other.Route == null) continue;
+                other._view.ClaimOwnership();
+                other.Clear();
+            }
+        }
+
+        private void Clear()
+        {
+            ZDO zdo = Zdo;
+            if (zdo == null) return;
+            zdo.Set(RouteKey, "");
+            zdo.Set(WaitKey, 0L);
+            zdo.Set(TurnKey, false);
+        }
+
+        /// <summary>Ends the trip early. A train that is being pushed cannot simply carry on, so that one stops.</summary>
+        private void GiveUp()
+        {
+            bool stop = Pushing;
+            Clear();
+            if (!stop) return;
+            _train.StopWholeTrain(false);
+            _train.ClearPendingSoftStop();
+        }
+
+        /// <summary>Sets the switches near the train, and keeps signals from moving them back.</summary>
+        internal void SetSwitches()
+        {
+            RouteLeg leg = Leg;
+            if (leg == null) return;
+            _set.Clear();
+            for (int i = Zdo.GetInt(StepKey); i < leg.Switches.Count; i++)
+            {
+                BCSRailPiece rail = BCSRailRegistry.FindById(leg.Switches[i].Rail);
+                if (rail == null || !IsNear(rail.transform.position, SwitchDistance)) return;
+                // A loop can lead over the same switch again. That is for later.
+                if (!_set.Add(leg.Switches[i].Rail)) continue;
+                BCSRailSwitchDirection wanted = leg.Switches[i].Branch == 1 ? BCSRailSwitchDirection.Right : BCSRailSwitchDirection.Left;
+                BCSRailSwitchDirection now = rail.GetSwitchDirection();
+                if (now == wanted) continue;
+                if (!_moved.Exists(m => m.Rail == rail)) _moved.Add(new MovedSwitch { Rail = rail, Before = now });
+                rail.SetSwitchDirectionFromReceiver(wanted);
+            }
+        }
+
+        private bool IsNear(Vector3 place, float distance)
+        {
+            foreach (BCSCartRoot cart in _engine.BuildConnectedTrainChain())
+                if (cart != null && (cart.transform.position - place).sqrMagnitude < distance * distance) return true;
+            return false;
+        }
+
+        /// <summary>Puts switches back behind the train, for the trains that rely on them.</summary>
+        private void RestoreSwitches()
+        {
+            for (int i = _moved.Count - 1; i >= 0; i--)
+            {
+                MovedSwitch m = _moved[i];
+                if (m.Rail != null)
+                {
+                    RouteLeg leg = Leg;
+                    if (leg != null && leg.Switches.Skip(Zdo.GetInt(StepKey)).Any(s => s.Rail == m.Rail.GetRailId()) ||
+                        IsNear(m.Rail.transform.position, SwitchClear)) continue;
+                    var receiver = m.Rail.GetComponent<BCSRailSignalSwitchReceiver>();
+                    if (receiver == null || !receiver.enabled) m.Rail.SetSwitchDirectionFromReceiver(m.Before);
+                    else if (receiver.IsEventActive()) receiver.ApplyEventState();
+                    else receiver.ApplyDefaultState();
+                }
+                _moved.RemoveAt(i);
+            }
+        }
+
+        /// <summary>Called after every move, in place of the look for stop rails.</summary>
+        internal void Moved(string before, string now)
+        {
+            RouteLeg leg = Leg;
+            if (leg == null || _stopping) return;
+            int step = Zdo.GetInt(StepKey), old = step;
+            BCSRailPiece rail = BCSRailRegistry.FindById(now);
+            if (rail == null) return;
+            if (before != now)
+            {
+                if (step < leg.Switches.Count && leg.Switches[step].Rail == before) step++;
+                if (rail.IsSwitchRail())
+                {
+                    int here = leg.Switches.FindIndex(step, s => s.Rail == now);
+                    if (here < 0)
+                    {
+                        Say("$rrmm_trip_lost");
+                        GiveUp();
+                        return;
+                    }
+                    step = here;
+                }
+                if (step != old) Zdo.Set(StepKey, step);
+            }
+            if (now != leg.StopRail || step < leg.Passed) return;
+
+            float distance = rail.GetLength() / 2f;
+            if (!rail.IsControlRail()) rail.TryGetClosestDistanceOnRail(new Vector3(leg.Stop.X, leg.Stop.Y, leg.Stop.Z), out distance, out _);
+            float at = _engine.GetDistanceOnRail();
+            // Behind the train: already passed on a very short piece, or not reached yet on a round track.
+            bool ahead = _engine.GetTravelReversedOnRail() ? distance <= at + 0.01f : distance >= at - 0.01f;
+            if (!ahead && before == now) return;
+            _stopping = true;
+            var signal = rail.GetComponent<BCSRailSignalStopReceiver>();
+            if (LastLeg && signal != null && signal.IsStopActive()) _train.StartSignalStop(now);
+            _train.RequestSoftStop(now, ahead ? distance : at, "rail map trip");
+        }
+
+        /// <summary>At the end of a leg that is not the last one. Returns true when it took care of the stop.</summary>
+        internal bool TurnAround()
+        {
+            if (!_stopping || Leg == null || LastLeg) return false;
+            _train.StopWholeTrain(false);
+            _train.ClearPendingSoftStop();
+            _train.ClearTimedStop(true);
+            _stopping = false;
+            Zdo.Set(LegKey, Zdo.GetInt(LegKey) + 1);
+            Zdo.Set(StepKey, 0);
+            Zdo.Set(TurnKey, true);
+            _turnAt = Time.time + TurnPause;
+            return true;
+        }
+
+        /// <summary>After any stop. The trip is over when it was the one at the station.</summary>
+        internal void Stopped()
+        {
+            if (!_stopping || Leg == null || !LastLeg) return;
+            _stopping = false;
+            Say("$rrmm_trip_arrived " + Trips.Safe(Route.Station));
+            string rail = _engine.GetCurrentRailId();
+            var signal = BCSRailRegistry.FindById(rail)?.GetComponent<BCSRailSignalStopReceiver>();
+            // Rune Rails would send the train on at once from a signal that is not set to stop.
+            if (signal != null && !signal.IsStopActive()) Zdo.Set(HoldKey, rail);
+            Clear();
+        }
+
+        /// <summary>The track ahead has ended.</summary>
+        internal void Blocked()
+        {
+            if (Leg == null) return;
+            Say("$rrmm_trip_blocked");
+            Clear();
+        }
+
+        /// <summary>Whether timers and signals must not start the train now.</summary>
+        internal bool StaysPut()
+        {
+            if (_engine == null || Zdo == null || _engine.IsRunning()) return false;
+            if (Waiting) return true;
+            string hold = Zdo.GetString(HoldKey);
+            if (hold.Length == 0) return false;
+            var signal = BCSRailRegistry.FindById(hold)?.GetComponent<BCSRailSignalStopReceiver>();
+            if (hold == _engine.GetCurrentRailId() && signal != null && !signal.IsStopActive()) return true;
+            // The signal has come on in the meantime, so from now on it decides.
+            if (Owner) Zdo.Set(HoldKey, "");
+            return false;
+        }
+
+        // Pushing
+
+        /// <summary>The carts from the engine to the one in front, and how far that one's end is ahead of the engine.</summary>
+        private List<BCSCartRoot> Carts(out float reach)
+        {
+            List<BCSCartRoot> carts = _train._trainCache;
+            _train.BuildOrderedTrainFromActiveEngine(carts);
+            reach = 0f;
+            for (int i = 1; i < carts.Count; i++) reach += _train.GetActualPairFollowDistance(carts[i - 1], carts[i]);
+            if (carts.Count > 0) reach += carts[carts.Count - 1].GetApproxHalfLength();
+            return carts;
+        }
+
+        internal bool HasTrackAhead(float dt)
+        {
+            Carts(out float reach);
+            return BCSRailTraversalUtility.TryGetPoseAtOffset(_engine.GetCurrentRailId(), _engine.GetDistanceOnRail(),
+                _engine.GetTravelReversedOnRail(), reach + _train.m_currentSpeed * dt, out _, out _, out _, out _);
+        }
+
+        private string _crossing = "";
+        private BCSRailNodeSide _crossingFrom;
+
+        /// <summary>
+        /// A crossing measures distances from the side where it was last entered. Carts in front look back into it from
+        /// the other side, so it has to be reminded of the engine's side while the engine is on it.
+        /// </summary>
+        internal void NoteCrossing()
+        {
+            string rail = _engine.GetCurrentRailId();
+            if (rail == _crossing) return;
+            BCSRailPiece piece = BCSRailRegistry.FindById(rail);
+            bool crossing = piece != null && piece.IsCrossroadRail();
+            _crossing = crossing ? rail : "";
+            if (crossing) _crossingFrom = piece.GetActiveCrossroadStartSide();
+        }
+
+        private void KeepCrossing()
+        {
+            if (_crossing.Length > 0) BCSRailRegistry.FindById(_crossing)?.EnsureCrossroadTraversalPath(_crossingFrom);
+        }
+
+        internal void PushCarts()
+        {
+            List<BCSCartRoot> carts = Carts(out _);
+            KeepCrossing();
+            string rail = _engine.GetCurrentRailId();
+            float at = _engine.GetDistanceOnRail(), offset = 0f;
+            bool travel = _engine.GetTravelReversedOnRail();
+            for (int i = 1; i < carts.Count; i++)
+            {
+                BCSCartRoot cart = carts[i];
+                offset += _train.GetActualPairFollowDistance(carts[i - 1], cart);
+                if (!BCSRailTraversalUtility.TryGetPoseAtOffset(rail, at, travel, offset, out string on, out float distance, out _, out _)) continue;
+                bool reversed = _train.DetermineBestReversedForPose(cart, on, distance, cart.transform.forward, cart.IsReversedOnRail());
+                cart.SetRailPosition(on, distance, reversed);
+                _train.ApplyCartPoseFromCenter(cart, on, distance);
+                KeepCrossing();
+            }
+        }
+
+        /// <summary>The free end of the cart in front, where an obstacle would be hit.</summary>
+        internal void LeadingEnd(out Transform point, out Vector3 forward)
+        {
+            List<BCSCartRoot> carts = Carts(out _);
+            BCSCartRoot lead = carts.Count > 0 ? carts[carts.Count - 1] : _engine;
+            // An engine pushes with the end that it does not pull from.
+            bool front = lead == _engine ? !_engine.ShouldMoveTowardFront() : !lead.HasFrontConnection();
+            point = (front ? _train.GetFrontCheckTransform(lead) : _train.GetBackCheckTransform(lead)) ?? lead.transform;
+            forward = front ? lead.transform.forward : -lead.transform.forward;
+        }
+    }
+
+    /// <summary>Where <see cref="TrainPilot"/> takes part in what Rune Rails does.</summary>
+    [HarmonyPatch]
+    internal static class TrainPatches
+    {
+        [HarmonyPatch(typeof(BCSTrainRuntime), "Awake"), HarmonyPostfix]
+        private static void AddPilot(BCSTrainRuntime __instance)
+        {
+            if (TrainPilot.Of(__instance) == null) __instance.gameObject.AddComponent<TrainPilot>();
+        }
+
+        [HarmonyPatch(typeof(BCSCartRoot), "StartTrain"), HarmonyPostfix]
+        private static void Started(BCSCartRoot __instance) => TrainPilot.Of(__instance)?.Started();
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "UpdateTrainMovement"), HarmonyPrefix]
+        private static void BeforeMove(BCSTrainRuntime __instance) => TrainPilot.Of(__instance)?.SetSwitches();
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "TryRequestSoftStopForEnteredStopRail"), HarmonyPrefix]
+        private static bool StopRail(BCSTrainRuntime __instance, string previousRailId, string currentRailId)
+        {
+            TrainPilot pilot = TrainPilot.Of(__instance);
+            if (pilot == null || !pilot.OnTrip) return true;
+            pilot.Moved(previousRailId, currentRailId);
+            return false;
+        }
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "TryRequestSoftStopForEnteredSignalStopRail"), HarmonyPrefix]
+        private static bool SignalRail(BCSTrainRuntime __instance) => !(TrainPilot.Of(__instance)?.OnTrip ?? false);
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "FinalizeSoftStop"), HarmonyPrefix]
+        private static bool BeforeStop(BCSTrainRuntime __instance) => !(TrainPilot.Of(__instance)?.TurnAround() ?? false);
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "FinalizeSoftStop"), HarmonyPostfix]
+        private static void AfterStop(BCSTrainRuntime __instance) => TrainPilot.Of(__instance)?.Stopped();
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "UpdateTimedStopResume"), HarmonyPrefix]
+        private static bool Timer(BCSTrainRuntime __instance) => !(TrainPilot.Of(__instance)?.StaysPut() ?? false);
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "UpdateSignalStopResume"), HarmonyPrefix]
+        private static bool Signal(BCSTrainRuntime __instance) => !(TrainPilot.Of(__instance)?.StaysPut() ?? false);
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "TryRestoreOrResumeSignalStopFromCurrentRail"), HarmonyPrefix]
+        private static bool SignalFromRail(BCSTrainRuntime __instance) => !(TrainPilot.Of(__instance)?.StaysPut() ?? false);
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "TryAdvanceLeader"), HarmonyPrefix]
+        private static bool BeforeAdvance(BCSTrainRuntime __instance, float dt, ref bool __result)
+        {
+            TrainPilot pilot = TrainPilot.Of(__instance);
+            if (pilot == null || !pilot.Pushing || pilot.HasTrackAhead(dt)) return true;
+            __result = false;
+            return false;
+        }
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "TryAdvanceLeader"), HarmonyPostfix]
+        private static void AfterAdvance(BCSTrainRuntime __instance, bool __result)
+        {
+            TrainPilot pilot = TrainPilot.Of(__instance);
+            if (pilot == null) return;
+            if (__result) pilot.NoteCrossing();
+            else pilot.Blocked();
+        }
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "ApplyFollowerPositions"), HarmonyPrefix]
+        private static bool Followers(BCSTrainRuntime __instance)
+        {
+            TrainPilot pilot = TrainPilot.Of(__instance);
+            if (pilot == null || !pilot.Pushing) return true;
+            pilot.PushCarts();
+            return false;
+        }
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "TryGetActiveObstacleCheckTransform"), HarmonyPrefix]
+        private static bool LookAhead(BCSTrainRuntime __instance, ref Transform checkTransform, ref Vector3 forward, ref bool __result)
+        {
+            TrainPilot pilot = TrainPilot.Of(__instance);
+            if (pilot == null || !pilot.Pushing) return true;
+            pilot.LeadingEnd(out checkTransform, out forward);
+            __result = true;
+            return false;
+        }
+    }
+}

@@ -66,11 +66,13 @@ namespace RuneRailsMetroMap
             rpc.Register<ZPackage>(RpcMap, OnMap);
             rpc.Register<ZPackage>(RpcTrains, OnTrains);
             rpc.Register<string>(RpcMessage, OnMessage);
+            Trips.Register(rpc);
 
             Trains.Clear();
             TrainTracker.Reset();
             RailGeometry.Clear();
             RuneRailsSpeed.Clear();
+            TrackInfo.Clear();
             _localPresets = null;
             _received = false;
             _requests = 0;
@@ -132,7 +134,12 @@ namespace RuneRailsMetroMap
             ZRoutedRpc.instance.InvokeRoutedRPC(RpcRequestRebuild);
         }
 
-        private static void ShowMessage(string text)
+        /// <summary>Tells the player when the server does not answer.</summary>
+        public static void AwaitAnswer() => _answerTimer = AnswerTimeout;
+
+        public static void AnswerArrived() => _answerTimer = 0f;
+
+        public static void ShowMessage(string text)
         {
             if (Player.m_localPlayer != null) Player.m_localPlayer.Message(MessageHud.MessageType.Center, text);
         }

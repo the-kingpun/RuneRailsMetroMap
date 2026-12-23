@@ -62,6 +62,11 @@ namespace RuneRailsMetroMap.Core
             public float Length;
             public bool Used;
             public TrackKind Kind;
+            public PieceInfo Info;
+            /// <summary>At a switch, 0 for the first path and 1 for the second.</summary>
+            public int Branch;
+            /// <summary>Point A is where the two paths of a switch meet.</summary>
+            public bool Trunk;
             /// <summary>Where the edge lies: its section, the distance from the section's start, and which way.</summary>
             public int Section;
             public float Offset;
@@ -127,14 +132,17 @@ namespace RuneRailsMetroMap.Core
         /// </summary>
         public void AddPiece(params P3[][] paths) => AddPiece(TrackKind.Straight, paths);
 
-        public void AddPiece(TrackKind kind, params P3[][] paths)
+        public void AddPiece(TrackKind kind, params P3[][] paths) => AddPiece(kind, new PieceInfo(), paths);
+
+        public void AddPiece(TrackKind kind, PieceInfo info, params P3[][] paths)
         {
             int piece = _pieces++;
-            foreach (P3[] path in paths)
+            for (int i = 0; i < paths.Length; i++)
             {
+                P3[] path = paths[i];
                 if (path.Length < 2) continue;
                 float length = Geometry.Length(path);
-                if (length >= 0.05f) _edges.Add(new Edge { Piece = piece, Path = path, Length = length, Kind = kind });
+                if (length >= 0.05f) _edges.Add(new Edge { Piece = piece, Path = path, Length = length, Kind = kind, Info = info, Branch = i, Trunk = info.Switch });
             }
         }
 
@@ -296,7 +304,7 @@ namespace RuneRailsMetroMap.Core
             int node = _nodes.Count;
             _nodes.Add(cut);
             P3[] rest = new[] { cut }.Concat(edge.Path.Skip(next)).ToArray();
-            _edges.Add(new Edge { Piece = edge.Piece, Kind = edge.Kind, Path = rest, A = node, B = edge.B, Length = edge.Length - along });
+            _edges.Add(new Edge { Piece = edge.Piece, Kind = edge.Kind, Info = edge.Info, Branch = edge.Branch, Path = rest, A = node, B = edge.B, Length = edge.Length - along });
             edge.Path = edge.Path.Take(next).Concat(new[] { cut }).ToArray();
             edge.B = node;
             edge.Length = along;

@@ -52,7 +52,7 @@ namespace RuneRailsMetroMap
                 SetRailOnly(!RailOnly);
             });
             AddNamesToggle();
-            _markers = System.Array.ConvertAll(new[] { _minimap.m_largeMarker, _minimap.m_largeShipMarker },
+            _markers = System.Array.ConvertAll(new[] { _minimap.m_largeShipMarker },
                 m => m.GetComponent<CanvasGroup>() ?? m.gameObject.AddComponent<CanvasGroup>());
             SetRailOnly(false);
         }
@@ -128,6 +128,7 @@ namespace RuneRailsMetroMap
             if (!enabled && RailOnly) SetRailOnly(false);
             if (_minimap.m_mapImageLarge.isActiveAndEnabled)
             {
+                _large.StayBelow(_minimap.m_largeMarker);
                 PlaceButton();
                 Vector2? pointer = null;
                 if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
@@ -135,7 +136,11 @@ namespace RuneRailsMetroMap
                     pointer = local;
                 _large.Update(ProjectionOf(_minimap.m_mapImageLarge), pointer);
             }
-            if (_minimap.m_mapImageSmall.isActiveAndEnabled) _small.Update(ProjectionOf(_minimap.m_mapImageSmall), null);
+            if (_minimap.m_mapImageSmall.isActiveAndEnabled)
+            {
+                _small.StayBelow(_minimap.m_smallMarker);
+                _small.Update(ProjectionOf(_minimap.m_mapImageSmall), null);
+            }
         }
 
         private Projection ProjectionOf(RawImage image)

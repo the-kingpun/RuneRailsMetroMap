@@ -167,7 +167,8 @@ namespace RuneRailsMetroMap
         public abstract string GetHoverName();
         public abstract string GetHoverText();
         public abstract bool Interact(Humanoid user, bool hold, bool alt);
-        public float GetHoverOffset() => 0f;
+        /// <summary>How much farther away than other things it can be used, in metres.</summary>
+        public virtual float GetHoverOffset() => 0f;
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) => false;
     }
 }

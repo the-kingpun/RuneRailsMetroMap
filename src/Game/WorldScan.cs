@@ -18,11 +18,37 @@ namespace RuneRailsMetroMap
         public static RailMap Run(List<LinePreset> presets, out string message)
         {
             Stopwatch watch = Stopwatch.StartNew();
+            Read(presets, out BuildResult result, out int tracks, out int lines);
+            message = $"$rrmm_msg_done\n{tracks - result.IgnoredPieces} $rrmm_tracks, {result.Map.Stations.Count} $rrmm_stations";
+            // Stations may stand anywhere. The other markers do nothing without a track.
+            int loose = result.LooseLineMarkers + result.LooseIgnoreMarkers;
+            if (loose > 0) message += $"\n{loose} $rrmm_loose_markers";
+            if (result.IgnoredPieces > 0) message += $"\n{result.IgnoredPieces} $rrmm_ignored";
+            Plugin.Log.LogInfo($"Rail map: {tracks} tracks, {result.IgnoredPieces} ignored, {lines} line markers, {result.Map.Stations.Count} stations, " +
+                               $"{loose} loose markers, {watch.ElapsedMilliseconds} ms.");
+            return result.Map;
+        }
+
+        /// <summary>Finds the way for a train on the tracks as they are now.</summary>
+        /// <param name="x">Where the player's map shows the station.</param>
+        public static Trip Plan(List<LinePreset> presets, string station, float x, float z, List<TripStart> engines, out RailMap map)
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            RailMapBuilder builder = Read(presets, out BuildResult result, out _, out _);
+            map = result.Map;
+            int target = map.Stations.IndexOf(map.FindStation(x, z, station));
+            Trip trip = target >= 0 && engines.Count > 0 ? builder.Plan(engines, target, map.Stations) : new Trip();
+            Plugin.Log.LogInfo($"Trip to {station}: {trip.Status}, {watch.ElapsedMilliseconds} ms.");
+            return trip;
+        }
+
+        private static RailMapBuilder Read(List<LinePreset> presets, out BuildResult result, out int tracks, out int lineMarkers)
+        {
             var builder = new RailMapBuilder { Physics = RuneRailsSpeed.Read(), StationReach = Settings.StationRadius.Value };
             var lines = new List<LineMarkerInput>();
             var stations = new List<StationInput>();
             var ignore = new List<P3>();
-            int tracks = 0;
+            tracks = 0;
 
             foreach (ZDO zdo in ZDOMan.instance.m_objectsByID.Values)
             {
@@ -59,19 +85,50 @@ namespace RuneRailsMetroMap
                     tracks++;
                     Vector3 position = zdo.GetPosition();
                     Quaternion rotation = zdo.GetRotation();
-                    builder.AddPiece(RuneRailsSpeed.KindOf(zdo), System.Array.ConvertAll(shape, path => RailGeometry.ToWorld(path, position, rotation)));
+                    builder.AddPiece(RuneRailsSpeed.KindOf(zdo), TrackInfo.Of(zdo), System.Array.ConvertAll(shape, path => RailGeometry.ToWorld(path, position, rotation)));
                 }
             }
 
-            BuildResult result = builder.Build(presets, lines, stations, ignore);
-            message = $"$rrmm_msg_done\n{tracks - result.IgnoredPieces} $rrmm_tracks, {stations.Count} $rrmm_stations";
-            // Stations may stand anywhere. The other markers do nothing without a track.
-            int loose = result.LooseLineMarkers + result.LooseIgnoreMarkers;
-            if (loose > 0) message += $"\n{loose} $rrmm_loose_markers";
-            if (result.IgnoredPieces > 0) message += $"\n{result.IgnoredPieces} $rrmm_ignored";
-            Plugin.Log.LogInfo($"Rail map: {tracks} tracks, {result.IgnoredPieces} ignored, {lines.Count} line markers, {stations.Count} stations, " +
-                               $"{loose} loose markers, {watch.ElapsedMilliseconds} ms.");
-            return result.Map;
+            lineMarkers = lines.Count;
+            result = builder.Build(presets, lines, stations, ignore);
+            return builder;
+        }
+    }
+
+    /// <summary>What trips need to know about a track piece. Rune Rails saves all of it with the piece.</summary>
+    internal static class TrackInfo
+    {
+        private sealed class Kind { public bool Switch, Control, Signal, KeepClear; }
+
+        private static readonly int IdKey = "hl_rail_id".GetStableHashCode(), DirectionKey = "hl_rail_switch_direction".GetStableHashCode(),
+            StopKey = "hl_rail_stop_mode".GetStableHashCode(), ForcedStopKey = "hl_rail_forced_stop".GetStableHashCode();
+        private static readonly int[] NeighborKeys = System.Array.ConvertAll(new[] { "a", "b", "c", "d" }, n => ("hl_neighbor_" + n).GetStableHashCode());
+        private static readonly Dictionary<int, Kind> Kinds = new Dictionary<int, Kind>();
+
+        public static void Clear() => Kinds.Clear();
+
+        public static PieceInfo Of(ZDO zdo)
+        {
+            int prefab = zdo.GetPrefab();
+            if (!Kinds.TryGetValue(prefab, out Kind kind)) Kinds[prefab] = kind = Read(ZNetScene.instance.GetPrefab(prefab));
+            bool stop = kind.Signal || kind.Control && zdo.GetInt(StopKey, zdo.GetBool(ForcedStopKey) ? 1 : 0) != 0;
+            return new PieceInfo
+            {
+                Id = zdo.GetString(IdKey), Switch = kind.Switch, KeepClear = kind.KeepClear,
+                Branch = kind.Switch && zdo.GetInt(DirectionKey) == 1 ? 1 : 0,
+                Stop = !stop ? StopKind.None : kind.Signal ? StopKind.Signal : StopKind.Stop,
+                Neighbors = System.Array.FindAll(System.Array.ConvertAll(NeighborKeys, k => zdo.GetString(k)), n => n.Length > 0)
+            };
+        }
+
+        private static Kind Read(GameObject prefab)
+        {
+            Component rail = prefab.GetComponent("BCSRailPiece");
+            var kind = new Kind { Switch = prefab.name.StartsWith("railtrackSwitch"), Signal = prefab.GetComponent("BCSRailSignalStopReceiver") != null };
+            string type = RuneRailsSpeed.Field(rail, "m_pieceType")?.ToString();
+            kind.Control = RuneRailsSpeed.Field(rail, "m_isControlRail") is true;
+            kind.KeepClear = kind.Switch || type == "Crossroad" || type == "Jump" || type == "Drawbridge";
+            return kind;
         }
     }
 

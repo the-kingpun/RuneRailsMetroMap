@@ -3,7 +3,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>RuneRailsMetroMap</AssemblyName>
     <RootNamespace>RuneRailsMetroMap</RootNamespace>
-    <Version>0.5.2</Version>
+    <Version>0.6.0</Version>
     <LangVersion>9</LangVersion>
     <DebugType>none</DebugType>
     <!-- The game makes many of the members used here private. This lets the mod reach them. -->
@@ -15,8 +15,9 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="JotunnLib" Version="2.30.3" ExcludeAssets="build;runtime" PrivateAssets="all" />
     <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
-    <Reference Include="$(RefDir)/*.dll" Exclude="$(RefDir)/assembly_valheim.dll" Private="false" />
+    <Reference Include="$(RefDir)/*.dll" Exclude="$(RefDir)/assembly_valheim.dll;$(RefDir)/BalrondRuneRails.dll" Private="false" />
     <Reference Include="$(RefDir)/assembly_valheim.dll" Private="false" Publicize="true" />
+    <Reference Include="$(RefDir)/BalrondRuneRails.dll" Private="false" Publicize="true" />
     <EmbeddedResource Include="../assets/*.png" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

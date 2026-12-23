@@ -100,6 +100,25 @@ namespace RuneRailsMetroMap
         /// <summary>Draws this directly above another layer.</summary>
         public void PlaceAfter(Transform other) => _root.SetSiblingIndex(other.GetSiblingIndex() + 1);
 
+        /// <summary>
+        /// Keeps the player's arrow above everything drawn here. It is part of the game's own map, and may lie in a
+        /// group with other markers.
+        /// </summary>
+        public void StayBelow(RectTransform marker)
+        {
+            if (marker == null) return;
+            if (marker.GetSiblingIndex() != marker.parent.childCount - 1 && marker.parent != _root.parent) marker.SetAsLastSibling();
+            Transform group = marker;
+            while (group != null && group.parent != _root.parent) group = group.parent;
+            // Not on the same map image. Then the game draws it later anyway.
+            if (group == null) return;
+            if (group == marker)
+            {
+                if (group.GetSiblingIndex() < _root.GetSiblingIndex()) group.SetAsLastSibling();
+            }
+            else if (_root.GetSiblingIndex() > group.GetSiblingIndex()) _root.SetSiblingIndex(group.GetSiblingIndex());
+        }
+
         /// <summary>The space each station needs, with its name beside it or below it.</summary>
         public List<FitItem> StationItems(bool below)
         {

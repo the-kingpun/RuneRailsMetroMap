@@ -29,10 +29,10 @@ namespace RuneRailsMetroMap
         private const float Raised = 0.012f;
 
         /// <summary>
-        /// Thickness of maps and plaques: well under half a wood pole. The game bends its own building pieces a little,
+        /// Thickness of maps and signs: about a seventh of a wood pole. The game bends its own building pieces a little,
         /// so a frame around the board is never quite straight.
         /// </summary>
-        public static float BoardDepth { get; private set; } = 0.13f;
+        public static float BoardDepth { get; private set; } = 0.045f;
         /// <summary>Space along the edge of maps and plaques that a frame of poles or beams may cover.</summary>
         public static float FrameMargin { get; private set; } = 0.3f;
 
@@ -250,9 +250,9 @@ namespace RuneRailsMetroMap
             }
             // Outside this range the model is not what it was when this was written.
             if (width < 0.15f || width > 0.6f) width = 0.3f;
-            BoardDepth = width * 0.425f;
+            BoardDepth = width * 0.15f;
             FrameMargin = Mathf.Max(0.25f, width / 2f + 0.1f);
-            Plugin.Log.LogInfo($"Wood pole {width:0.00} m, boards {BoardDepth:0.00} m, frame margin {FrameMargin:0.00} m.");
+            Plugin.Log.LogInfo($"Wood pole {width:0.00} m, boards {BoardDepth:0.000} m, frame margin {FrameMargin:0.00} m.");
         }
 
         private static void Collider(GameObject prefab, Vector3 center, Vector3 size)
@@ -349,7 +349,8 @@ namespace RuneRailsMetroMap
             var center = new Vector3(0f, height / 2f, 0f);
             var size = new Vector3(width, height, BoardDepth);
             new ShapeMesh().Box(center, size).Build(Looks(prefab), Board.SlabName, Plain(0.86f, 0.84f, 0.8f));
-            Collider(prefab, center, size);
+            // A little more than what is seen, so it is still easy to point at.
+            Collider(prefab, center, new Vector3(width, height, Mathf.Max(BoardDepth, 0.1f)));
             foreach (float x in new[] { -width / 2f, width / 2f })
             foreach (float y in new[] { 0f, height })
                 SnapPoint(prefab, new Vector3(x, y, 0f));
@@ -409,6 +410,24 @@ namespace RuneRailsMetroMap
                 { "rrmm_station_topic", "Station name" },
                 { "rrmm_ignore_help", "This track is left off the rail map" },
                 { "rrmm_loose", "Not attached to a track" },
+                { "rrmm_trip_go", "Send the train to this station" },
+                { "rrmm_trip_cancel", "Cancel the trip to this station" },
+                { "rrmm_trip_set", "Next stop:" },
+                { "rrmm_trip_board", "Take a seat within a minute and the train leaves" },
+                { "rrmm_trip_cancelled", "Trip cancelled" },
+                { "rrmm_trip_arrived", "Arrived at" },
+                { "rrmm_trip_lost", "The train has left its route. Trip cancelled." },
+                { "rrmm_trip_blocked", "The track ends here. Trip cancelled." },
+                { "rrmm_trip_left", "The train has just left" },
+                { "rrmm_trip_moving", "Wait until the train has stopped" },
+                { "rrmm_trip_notrain", "No train with an engine nearby" },
+                { "rrmm_trip_here", "The train is already at this station" },
+                { "rrmm_trip_noroute", "No route currently possible" },
+                { "rrmm_trip_take", "Take train to" },
+                { "rrmm_trip_andchange", "and transfer to" },
+                { "rrmm_trip_change", "Transfer here to" },
+                { "rrmm_trip_line", "line" },
+                { "rrmm_trip_otherline", "the track without a line" },
                 { "rrmm_map_update", "Update the rail map" },
                 { "rrmm_map_background", "White or world map background" },
                 { "rrmm_plaque_colors", "White or black background" },

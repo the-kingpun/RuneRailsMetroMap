@@ -87,6 +87,101 @@ static class Program
         return To(m, "A", 1, 0).Stops.Single().Seconds;
     }
 
+    /// <summary>Track in pieces of 2 m that have names: a prefix and a number.</summary>
+    static void Named(RailMapBuilder b, string name, P3 from, P3 to, Func<int, PieceInfo> info = null)
+    {
+        int n = (int)Math.Round(P3.Distance(from, to) / 2f);
+        for (int i = 0; i < n; i++)
+        {
+            PieceInfo piece = info?.Invoke(i) ?? new PieceInfo();
+            piece.Id = name + i;
+            b.AddPiece(TrackKind.Straight, piece, new[] { P3.Lerp(from, to, i / (float)n), P3.Lerp(from, to, (i + 1) / (float)n) });
+        }
+    }
+
+    static void Switch(RailMapBuilder b, string name, P3 trunk, P3 straight, P3 branch, int set = 0) =>
+        b.AddPiece(TrackKind.Other, new PieceInfo { Id = name, Switch = true, KeepClear = true, Branch = set }, new[] { trunk, straight }, new[] { trunk, branch });
+
+    static StationInput S(string name, float x, float z) => new StationInput { Name = name, Position = P(x, z) };
+
+    /// <summary>A route in short. A bar comes before the switches that only pushed carts reach.</summary>
+    static string Text(TrainRoute r) => r == null ? "none" : string.Join(" / ", r.Legs.Select(l =>
+        (l.Push ? "push " : "pull ") + string.Join(" ", l.Switches.Select((w, i) => (i == l.Passed ? "| " : "") + w.Rail + "=" + w.Branch)) + " > " + l.StopRail));
+
+    static void TestTrips()
+    {
+        // A Y: Trunk runs west from the switch at 0,0. North leaves to the upper right, South to the lower right.
+        Trip Go(out BuildResult built, string to, TripStart from, float trunk = 60, int set = 0, LineMarkerInput[] lines = null, Action<RailMapBuilder> more = null, StationInput[] extra = null, float reach = 5)
+        {
+            var b = new RailMapBuilder { StationReach = reach };
+            Named(b, "t", P(0, 0), P(-trunk, 0));
+            Switch(b, "Y", P(0, 0), P(4, 1), P(4, -1), set);
+            Named(b, "n", P(4, 1), P(84, 21), i => i == 30 ? new PieceInfo { Stop = StopKind.Stop } : null);
+            Named(b, "s", P(4, -1), P(84, -21));
+            more?.Invoke(b);
+            var stations = new[] { S("North", 64, 18), S("South", 64, -18), S("West", -50, 2) }.Concat(extra ?? new StationInput[0]).ToArray();
+            built = b.Build(Presets(), lines ?? new[] { M("Red", -20, 0) }, stations);
+            int target = Array.FindIndex(stations, x => x.Name == to);
+            return b.Plan(new[] { from }, target, built.Map.Stations);
+        }
+        TripStart At(string rail, float x, float z, float hx, float hz = 0, float behind = 10) =>
+            new TripStart { Rail = rail, Position = P(x, z), Heading = P(hx, hz), Behind = behind, Half = 1 };
+
+        Trip t = Go(out _, "North", At("t24", -49, 0, 1));
+        Check(t.Status == TripStatus.Ok && Text(t.Route) == "pull Y=0 > n30", "a trip sets the switch and ends at the stop rail");
+        t = Go(out _, "South", At("t24", -49, 0, 1));
+        Check(Text(t.Route).StartsWith("pull Y=1 > s"), "the other branch");
+        TrainRoute copy = TrainRoute.Parse(t.Route.ToString());
+        Check(Text(copy) == Text(t.Route) && copy.Station == "South" && Near(copy.Legs[0].Stop.X, t.Route.Legs[0].Stop.X) && TrainRoute.Parse("") == null && TrainRoute.Parse("1|a|b|c|d") == null, "a route survives saving");
+
+        // In from one branch, out of the other.
+        t = Go(out _, "South", At("n29", 62, 15.5f, -1, -0.25f));
+        Check(Text(t.Route).StartsWith("pull Y=0 > t") && t.Route.Legs.Count == 2 && t.Route.Legs[1].Push && t.Route.Legs[0].Stop.X <= -11 && t.Route.Legs[0].Stop.X > -13.1f &&
+              t.Route.Legs[1].Switches[0].Branch == 1 && Near(t.Route.Legs[1].Stop.X, 63) | t.Route.Legs[1].Stop.X < 66 && t.Route.Legs[1].Stop.X > 58, "a Y: past the switch, then back over the other branch");
+        t = Go(out _, "South", At("n29", 62, 15.5f, -1, -0.25f), 8);
+        Check(t.Status == TripStatus.NoRoute, "a train that does not fit beyond the switch cannot turn there");
+        t = Go(out _, "South", At("n29", 62, 15.5f, -1, -0.25f, 1), 8);
+        Check(t.Status == TripStatus.Ok, "a single cart needs less room");
+        t = Go(out _, "South", At("n29", 62, 15.5f, 1, 0.25f));
+        Check(Text(t.Route).StartsWith("push Y=0 | > t") || t.Route.Legs.Count == 2 && t.Route.Legs[0].Push && !t.Route.Legs[1].Push && t.Route.Legs[0].Stop.X < -1.9f && t.Route.Legs[0].Stop.X > -4.1f, "pushed out of one branch, pulled into the other");
+        t = Go(out _, "West", At("t10", -21, 0, 1));
+        Check(t.Route.Legs.Count == 1 && t.Route.Legs[0].Push && t.Route.Legs[0].Stop.X <= -48 + 0.1f && t.Route.Legs[0].Stop.X > -52, "a station behind the train is reached backwards");
+        t = Go(out _, "West", At("t10", -21, 0, 1, 0, 20));
+        Check(Near(t.Route.Legs[0].Stop.X, -39.5f), "pushed carts do not run off the end of the track");
+
+        // Standing across the switch: engine on the trunk, carts still on the north branch.
+        t = Go(out _, "South", At("t1", -3, 0, -1));
+        Check(t.Route.Legs.Count == 2 && !t.Route.Legs[0].Push && t.Route.Legs[0].Stop.X <= -11 && t.Route.Legs[1].Push && t.Route.Legs[1].Switches[0].Branch == 1, "a train across a switch clears it first");
+        t = Go(out _, "North", At("t1", -3, 0, -1));
+        Check(t.Route.Legs.Count == 1 && t.Route.Legs[0].Push, "but it can go straight back");
+
+        t = Go(out _, "North", At("n29", 62, 15.5f, -1, -0.25f));
+        Check(t.Status == TripStatus.AlreadyThere, "already there");
+
+        // Blue and Green cross Red at stations.
+        Action<RailMapBuilder> blue = b => { Named(b, "b", P(-40, 4), P(-40, 300)); Named(b, "g", P(-44, 290), P(-200, 290)); Named(b, "x", P(500, 500), P(600, 500)); };
+        var colors = new[] { M("Red", -20, 0), M("Blue", -40, 100, LineDirection.Both, 0, 1), M("Green", -100, 290), M("Yellow", 550, 500) };
+        var more = new[] { S("Cross", -40, 2), S("Hill", -40, 200), S("Top", -42, 290), S("End", -150, 291), S("Moon", 550, 500) };
+        string Move(Trip x, BuildResult r) => x.Status + (x.Station < 0 ? "" : " " + r.Map.Stations[x.Station].Name + " " + r.Map.Presets[x.Line].Name);
+        t = Go(out BuildResult map, "Hill", At("t2", -5, 0, 1), 60, 0, colors, blue, more);
+        Check(Move(t, map) == "Transfer Cross Blue", "another line: where to change, and to which line");
+        t = Go(out map, "End", At("t2", -5, 0, 1), 60, 0, colors, blue, more);
+        Check(Move(t, map) == "Transfer Cross Blue", "with two changes, the first one");
+        t = Go(out map, "Hill", At("t19", -39, 0, 1), 60, 0, colors, blue, more);
+        Check(Move(t, map) == "TransferHere Cross Blue", "change here");
+        t = Go(out map, "Moon", At("t2", -5, 0, 1), 60, 0, colors, blue, more);
+        Check(t.Status == TripStatus.NoRoute, "no line goes there");
+
+        // A long way round is better than reversing only when it is not too long.
+        var big = new RailMapBuilder();
+        for (int i = 0; i < 40; i++) Named(big, "r" + i + "_", P(-5000, i * 50), P(5000, i * 50));
+        BuildResult far = big.Build(Presets(), new[] { M("Red", 0, 0) }, new[] { S("A", 4900, 0), S("B", -4900, 0) });
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        t = big.Plan(new[] { new TripStart { Rail = "r0_2500", Position = P(1, 0), Heading = P(1, 0), Behind = 10, Half = 1 } }, 0, far.Map.Stations);
+        Console.WriteLine($"trip among 200000 pieces: {watch.ElapsedMilliseconds} ms");
+        Check(t.Status == TripStatus.Ok, "a trip in a large network");
+    }
+
     static void TestTimes()
     {
         // 8 m/s, and 8 rising to 12 m/s on straight track.
@@ -275,6 +370,7 @@ static class Program
 
         Check(string.Join("|", CategoryList.Parse(" Transport, my rails ,, transport")) == "Transport|my rails" && CategoryList.Parse(" ").Single() == "Misc" && CategoryList.Parse("Misc.").Single() == "Misc", "build menu categories");
         TestLabels();
+        TestTrips();
         TestTimes();
 
         // A long name on the right-hand station must stay inside.

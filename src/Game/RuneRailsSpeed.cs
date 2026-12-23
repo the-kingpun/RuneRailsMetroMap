@@ -92,7 +92,7 @@ namespace RuneRailsMetroMap
         private static object Setting(Type type, string name) =>
             type?.GetProperty(name, BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
 
-        private static object Field(Component component, string name) =>
+        internal static object Field(Component component, string name) =>
             component != null ? component.GetType().GetField(name)?.GetValue(component) : null;
 
         private static void Take<T>(object value, ref T target)

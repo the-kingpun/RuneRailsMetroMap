@@ -15,7 +15,7 @@ namespace RuneRailsMetroMap
     {
         public const string Guid = "runerails.metromap";
         public const string Name = "Rune Rails Metro Map";
-        public const string Version = "0.5.2";
+        public const string Version = "0.6.0";
         public const string RuneRailsGuid = "balrond.astafaraios.BalrondRuneRails";
 
         public static ManualLogSource Log;
@@ -29,6 +29,26 @@ namespace RuneRailsMetroMap
             _harmony = new Harmony(Guid);
             _harmony.PatchAll(typeof(Patches));
             _harmony.PatchAll(typeof(BuildTags));
+            PatchTrains();
+        }
+
+        /// <summary>
+        /// These patches reach deep into Rune Rails. An update of it may break them, and then only sending trains to a
+        /// station is lost.
+        /// </summary>
+        private void PatchTrains()
+        {
+            var trains = new Harmony(Guid + ".trains");
+            try
+            {
+                trains.PatchAll(typeof(TrainPatches));
+                Trips.Available = true;
+            }
+            catch (Exception e)
+            {
+                trains.UnpatchSelf();
+                Log.LogWarning("Sending trains to a station does not work with this version of Rune Rails. " + e.Message);
+            }
         }
 
         private void Update()
@@ -45,6 +65,15 @@ namespace RuneRailsMetroMap
     [HarmonyPatch]
     internal static class Patches
     {
+        // A click on a station of a Rail Map is not a punch.
+        [HarmonyPatch(typeof(Humanoid), "StartAttack"), HarmonyPrefix]
+        private static bool ClickMap(Humanoid __instance, ref bool __result)
+        {
+            if (__instance != Player.m_localPlayer || RailMapBoard.PointedAt() == null) return true;
+            __result = false;
+            return false;
+        }
+
         [HarmonyPatch(typeof(Game), "Start"), HarmonyPostfix]
         private static void GameStart() => MapNetwork.OnWorldStart();
 

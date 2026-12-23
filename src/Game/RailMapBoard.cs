@@ -25,6 +25,7 @@ namespace RuneRailsMetroMap
         private int _fitted = -1;
         private bool _world;
         private MapStation _hovered;
+        private float _chosen;
 
         /// <summary>Larger boards show more detail and also larger names.</summary>
         protected override float UnitsPerMetre => 1000f * Mathf.Pow(Width / 4f, 0.35f) / Width;
@@ -101,6 +102,9 @@ namespace RuneRailsMetroMap
             _background.color = new Color(light, light, light, 1f);
             _hovered = _map.Update(_projection, Pointer(eye), light);
 
+            if (!Ghost && _hovered != null && ZInput.GetButtonDown("Attack") && Player.m_localPlayer != null && Player.m_localPlayer.TakeInput() && PointedAt() == this)
+                Choose();
+
             Color ink = _world ? WorldUi.Tint(Color.white, light) : Color.black;
             _name.color = _time.color = ink;
             ShowTime(_time);
@@ -148,6 +152,24 @@ namespace RuneRailsMetroMap
             return new Projection { ScaleX = scale, ScaleY = scale, OffsetX = _area.center.x + x, OffsetY = _area.center.y + y };
         }
 
+        /// <summary>The upper part of a large map is out of arm's reach.</summary>
+        public override float GetHoverOffset() => Height;
+
+        /// <summary>The map that the player's crosshair is on, when it is on one of its stations.</summary>
+        public static RailMapBoard PointedAt()
+        {
+            GameObject hover = Trips.Available && Player.m_localPlayer != null ? Player.m_localPlayer.GetHoverObject() : null;
+            var board = hover != null ? hover.GetComponentInParent<RailMapBoard>() : null;
+            return board != null && board._hovered != null && !board.Ghost ? board : null;
+        }
+
+        private void Choose()
+        {
+            if (Time.time - _chosen < 0.5f) return;
+            _chosen = Time.time;
+            Trips.Choose(transform.position, _hovered);
+        }
+
         public override string GetHoverName() => "$rrmm_map";
 
         public override string GetHoverText()
@@ -155,8 +177,10 @@ namespace RuneRailsMetroMap
             if (View == null || !View.IsValid()) return "";
             string station = _hovered != null && _hovered.Name.Length > 0
                 ? "<noparse>" + _hovered.Name.Replace("<", "\u2039") + "</noparse>\n" : "";
+            string use = _hovered == null || !Trips.Available ? "$rrmm_map_update"
+                : Trips.IsDestination(transform.position, _hovered) ? "$rrmm_trip_cancel" : "$rrmm_trip_go";
             return station + Localization.instance.Localize("$rrmm_map" +
-                "\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_map_update" +
+                "\n[<color=yellow><b>$KEY_Use</b></color>] " + use +
                 "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_map_background");
         }
 
@@ -164,7 +188,8 @@ namespace RuneRailsMetroMap
         {
             if (hold || !View.IsValid()) return false;
             if (TrackMarker.IsAlt(alt)) return Toggle(WorldKey);
-            MapNetwork.RequestRebuild();
+            if (_hovered != null && Trips.Available) Choose();
+            else MapNetwork.RequestRebuild();
             return true;
         }
     }

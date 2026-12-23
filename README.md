@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.5.2.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.6.0.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -17,7 +17,7 @@ All pieces are in the Hammer (Misc, or the categories you choose in the settings
 | **Rail Line Marker** | Next line color | Direction: both ways, left, right |
 | **Rail Station Marker** | Type the station name | Minor or major station |
 | **Rail Ignore Track** | | |
-| **Rail Map** 2x2, 4x4 and 8x8 m | Scan the world and rebuild the map | White or world map background |
+| **Rail Map** 2x2, 4x4 and 8x8 m | Scan the world and rebuild the map. On a station: send a train there | White or world map background |
 | **Rail Station Name Plaque** 0.5x2, 1x4, 2x8 and 4x16 m | White or black background | |
 | **Rail ETA Sign** 1x2, 2x4, 3x6 and 4x8 m | Next line, at a station with several lines | White or black background |
 
@@ -29,13 +29,13 @@ While you place a map or a plaque, an example on its front shows which way it fa
 
 Tracks, line colors, stations, travel times and ignored tracks change only when someone uses a Rail Map. Trains move on their own.
 
-**Rail Map.** Everything is scaled to fit, station names included. The top shows the time and the name of the nearest station marker. The red pin is you. The world map background shows only what you have discovered yourself or from a cartography table.
+**Rail Map.** Everything is scaled to fit, station names included. The top shows the time and the name of the nearest station marker. The red pin is you. Point at a station and press Use or click to [send a train there](#destination-mode). The world map background shows only what you have discovered yourself or from a cartography table.
 
 **Rail Station Name Plaque.** Shows the name of the nearest station marker and a color dot for every line of that station, stacked like on the map. Until a Rail Map has been used, it shows the color of the line marker in range. The name grows with the plaque, and larger plaques can be read from farther away.
 
 **Rail ETA Sign.** Lists every station on the line of the nearest station marker, by direction, with the travel time by train. The arrows show which way the track runs as seen from the front of the sign. When the list is too long for the sign it turns its page every few seconds. The 1x2 sign shows three stations per direction at a time, the 2x4 sign seven, and larger signs more. At a station with several lines a sign shows the line of the closest track, so put each sign at its platform. Use picks another line by hand. See [Travel times](#travel-times).
 
-Maps, plaques and ETA signs are less than half as thick as a wood pole, have no border and snap at their four corners. The outer 30 cm or so stay empty, so you can frame them with poles or beams. Only the 0.5x2 plaque has no room for a frame.
+Maps, plaques and ETA signs are about 5 cm thick, have no border and snap at their four corners. The outer 30 cm or so stay empty, so you can frame them with poles or beams. Only the 0.5x2 plaque has no room for a frame.
 
 **Rail Ignore Track.** Leaves the track pieces it touches off the map: the piece it stands at, or both pieces when it stands on a joint. A train whose power cart stands there is left off too.
 
@@ -65,11 +65,25 @@ Where stations are close together, their names move apart. Stations on one spot 
 
 The checkbox **Always Display Station Names** in the lower left corner of the large map applies to the world map and to Rail Maps. Without it, a name shows only while you point at its station.
 
-The **Rail lines only** button below it hides all other icons, your own position included, until you press it again. The rail lines, stations and trains stay.
+The **Rail lines only** button below it hides all other icons until you press it again. The rail lines, stations, trains and your own arrow stay.
 
 ## Trains
 
 Every train with a power cart gets one icon, parked trains included. If a train has several power carts, the icon sits on the one that is driving.
+
+## Destination mode
+
+Click a station on a Rail Map, or point at it and press Use, to send a train there without stops.
+
+- **Which train:** the one you sit in, otherwise the nearest one with an engine that stands within 40 m of the map.
+- **Departure:** the train leaves as soon as someone takes a seat. The engine's own lever works too. If nobody comes within a minute, the trip is dropped.
+- **On the way:** the train skips all stop rails and stop signals and sets the switches it needs. They move back behind it. Obstacles, other carts, raised bridges and stopping the train by hand still stop it.
+- **At the station** the trip is over, and stops and signals work as before. If it halts at a stop rail with a timer, it goes on with its usual service after that time.
+- **To cancel**, choose the same station again.
+
+The train stays on the line it stands on. If the station is on another line, a message names the station to take the train to and the line to change to there. If there is no way, it says "No route currently possible".
+
+**Reversing.** At a Y-track the train can come in from one branch, stop on the shared track, and go back along the other branch. The engine then pushes its carts. This needs shared track beyond the switch that is at least as long as the train. A train that arrived with the engine pushing leaves the way it came when you start it next, unless you choose another destination.
 
 ## Travel times
 
@@ -127,6 +141,7 @@ Nothing has to be rebuilt. Update the server and every player together.
 
 - from `valheim_Data/Managed`: `assembly_valheim.dll`, `assembly_utils.dll`, `assembly_guiutils.dll`, `gui_framework.dll`, `SoftReferenceableAssets.dll`, `Splatform.dll`, `Unity.InputSystem.dll`, `Unity.TextMeshPro.dll`, `netstandard.dll` and the `UnityEngine*.dll` files
 - from `BepInEx/core`: `BepInEx.dll` and `0Harmony.dll`
+- from Balrond Rune Rails 1.1.2: `BalrondRuneRails.dll`
 
 `python3 tools/make_icons.py assets` draws the built-in icons and the wood texture.
 
