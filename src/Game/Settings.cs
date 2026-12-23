@@ -16,6 +16,8 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<int> SelfIllumination;
         public static ConfigEntry<int> MainMapNameSize;
         public static ConfigEntry<int> BoardNameSize;
+        public static ConfigEntry<int> MainMapIconSize;
+        public static ConfigEntry<int> BoardIconSize;
         public static ConfigEntry<int> MainMapLineSize;
         public static ConfigEntry<int> BoardLineSize;
         public static ConfigEntry<string> BuildCategories;
@@ -50,6 +52,10 @@ namespace RuneRailsMetroMap
                 new ConfigDescription("Size of the letters in percent.", size));
             BoardNameSize = config.Bind("General", "Station name size on Rail Maps", 100,
                 new ConfigDescription("Size of the letters on the map object, in percent.", size));
+            MainMapIconSize = config.Bind("General", "Main Map Station Icon Size", 100,
+                new ConfigDescription("Size of the station icons on the main map and the corner map, in percent.", size));
+            BoardIconSize = config.Bind("General", "Map Object Station Icon Size", 100,
+                new ConfigDescription("Size of the station icons on Rail Maps, in percent.", size));
             MainMapLineSize = config.Bind("General", "Main Map Line Thickness", 100,
                 new ConfigDescription("Thickness of the rail lines on the main map and the corner map, in percent.", size));
             BoardLineSize = config.Bind("General", "Map Object Line Thickness", 100,
@@ -60,7 +66,8 @@ namespace RuneRailsMetroMap
             DefaultLineColor = config.Bind("General", "Default color for undefined rail lines", "#404040",
                 "Hex color for tracks that no line marker is connected to.");
             StationRadius = config.Bind("General", "Station search radius", 20f, new ConfigDescription(
-                "How far, in metres, a Rail Map or a Rail Station Name Plaque looks for station and line markers.",
+                "How far, in metres, maps and signs look for station and line markers. A station also belongs to every " +
+                "rail line that comes this close to it. For that, the server's setting counts.",
                 new AcceptableValueRange<float>(1f, 60f)));
 
             _lines = config.Bind("Rail lines", "Lines", LinePresets.Default, new ConfigDescription(

@@ -65,7 +65,7 @@ namespace RuneRailsMetroMap
             _map = new MapView(Canvas, new MapStyle
             {
                 LineWidth = 14f, LinePercent = Settings.BoardLineSize, Outline = world ? 2.5f : 0f, MinorSize = 32f, MajorSize = 46f, TrainSize = 50f,
-                FontSize = 28, FontPercent = Settings.BoardNameSize, LabelArea = _area, MaxLabelWidth = _area.width * 0.5f, Labels = true,
+                IconPercent = Settings.BoardIconSize, FontSize = 28, FontPercent = Settings.BoardNameSize, LabelArea = _area, MaxLabelWidth = _area.width * 0.5f, Labels = true,
                 LabelColor = world ? Color.white : Color.black, LabelOutline = world ? Color.black : Color.white
             }, Ghost ? RailMap.Sample(WorldUi.SampleName) : null);
             _map.PlaceAfter(_terrain.Transform);
@@ -140,7 +140,7 @@ namespace RuneRailsMetroMap
             var others = new List<FitItem>();
             float half = _map.TrainSize / 2f;
             foreach (MapLine line in _map.Map.Lines)
-            foreach (P2 p in line.Points) others.Add(new FitItem(p, half, half, half, half));
+            foreach (P3 p in line.Points) others.Add(new FitItem(new P2(p.X, p.Z), half, half, half, half));
             Vector3 here = Ghost ? Vector3.zero : transform.position;
             others.Add(new FitItem(new P2(here.x, here.z), HereWidth / 2f, HereWidth / 2f, 0f, HereHeight));
             MapFit.Arrange(_map.StationItems(false), _map.StationItems(true), others, _area.width, _area.height,

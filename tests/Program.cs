@@ -55,6 +55,11 @@ static class Program
         LabelLayout.Arrange(row, null);
         Check(row.All(i => i.Shown) && Clean(row), "a close row of stations keeps all names apart");
 
+        var dots = new[] { L(0, 0), L(300, 0) };
+        dots[0].Extra = 8;
+        LabelLayout.Arrange(dots, null);
+        Check(Near(dots[0].Label.X0, 20) && Near(dots[1].Label.X0, 312), "a name leaves room for the line colors");
+
         var random = new Random(3);
         var many = Enumerable.Range(0, 400).Select(i => L(random.Next(1900), random.Next(1000), i % 9 == 0 ? 0 : 50 + random.Next(120), i % 6 == 0)).ToArray();
         var area = new Box(0, 0, 1900, 1000);
@@ -128,6 +133,30 @@ static class Program
         m = b.Build(Presets(), new[] { M("Green", 0, 20, LineDirection.Both, 0, 1) }, new[] { S("One", 20, 0), S("Two", 40, 21), S("Three", 21, 40) }).Map;
         Check(Names(m, To(m, "One", 1, 0)) == "Two,Three" && Names(m, To(m, "One", -1, 0)) == "Three,Two", "a loop leads to every station both ways");
 
+        // A large station: red with two tracks beside each other, blue crossing above, green too far away.
+        b = new RailMapBuilder();
+        Track(b, P(0, 0), P(300, 0)); Track(b, P(100, 0), P(110, 8)); Track(b, P(110, 8), P(190, 8)); Track(b, P(190, 8), P(200, 0));
+        Track(b, P(150, -200, 6), P(150, 200, 6)); Track(b, P(0, 40), P(300, 40));
+        var blue = new LineMarkerInput { Line = "Blue", Position = P(150, -190, 6), Forward = P(0, 1) };
+        m = b.Build(Presets(), new[] { M("Red", 10, 0), blue, M("Green", 10, 40) },
+            new[] { S("West", 0, 0), S("Hub", 150, 10), S("East", 300, 0), S("South", 150, -200, 6), S("North", 150, 200, 6) }).Map;
+        Check(string.Join(",", m.Stations[1].Lines.Select(l => m.Presets[l].Name)) == "Red,Blue", "a station belongs to every line in reach");
+        Check(Names(m, To(m, "Hub", 1, 0, "Red")) == "East" && Names(m, To(m, "Hub", -1, 0, "Red")) == "West" &&
+              Names(m, To(m, "Hub", 0, 1, "Blue")) == "North" && Names(m, To(m, "Hub", 0, -1, "Blue")) == "South", "travel times on each line, both ways");
+        Check(Names(m, To(m, "West", 1, 0)) == "Hub,East" && Names(m, To(m, "South", 0, 1)) == "Hub,North", "a large station is a stop on each of its lines");
+        int red = m.Presets.FindIndex(p => p.Name == "Red"), blueIndex = m.Presets.FindIndex(p => p.Name == "Blue");
+        var both = new[] { red, blueIndex };
+        Check(m.NearestLine(P(130, 2), 20, both, both) == red && m.NearestLine(P(152, 30, 7), 40, both, both) == blueIndex &&
+              m.NearestLine(P(150, 0, 5), 20, both, both) == blueIndex && m.NearestLine(P(150, 0, 1), 20, both, both) == red &&
+              m.NearestLine(P(20, 39), 20, both, both) == -1, "a sign takes the line of the closest track, also above each other");
+        copy = RailMap.Deserialize(m.Serialize());
+        Check(copy.Stations[1].Lines.SequenceEqual(m.Stations[1].Lines) && copy.NearestLine(P(150, 0, 5), 20, both, both) == blueIndex, "save and load with several lines");
+        copy = m.WithPresets(LinePresets.Parse("Blue = #0000FF; Other = #111111"));
+        Check(copy.Stations[1].Lines.Single() == 0, "a removed line leaves its stations");
+        copy = RailMap.Deserialize(Convert.FromBase64String(Version3));
+        Check(copy.Stations.Count == 2 && copy.Stations[0].Lines.Length == 1 && copy.Stations[0].Departures.Count == 1 &&
+              copy.NearestLine(P(20, 3, 70), 5, copy.Stations[0].Lines, new int[0]) == copy.Stations[0].Lines[0], "reads maps from version 3");
+
         Check(string.Join("|", new[] { 1f, 43, 58, 61, 80, 119, 594, 600, 4000 }.Select(TravelTime.Format)) ==
               "5s|45s|1m|1m|1m 20s|2m|9m 50s|10m|67m", "rounded times");
 
@@ -138,6 +167,7 @@ static class Program
         Console.WriteLine($"60 stations on 20 km: {watch.ElapsedMilliseconds} ms, {m.Serialize().Length} bytes");
     }
 
+    const string Version3 = "H4sIAAAAAAAAA2NmYGBgB2LmoNQUGc1bDKzuRampebYtDAxskak5OfnlOsf/M7A45ZSm7ggHivkXJealpzJ0v2VgC87MKUstWrtqEQNbQGlRQU5qjnoDAxPQKEaQcUAMYiOAhxMDhhxEjIHhBJgG63WEa4ApZWBosEcWA+GOcl5HRie4TiSl+5GVMkCVgmgAOtYkNOkAAAA=";
     const string Version2 = "H4sIAAAAAAAAA2NiYGBgB2LmoNQUGc1bDKzuRampebYtDAxskak5OfnlOsf/M7A45ZSm7ggHivkXJealpzJ0v2VgC87MKUstWrtqEQNbQGlRQU5qjnoDAzPQKEYGCGACk9MOQ3jTnBmgciDMwoAOPjgxMJwA4higuiZnEA1Sx4yh9sMhBC4Amu3hDKJZQeo88nNTGZHVwuyG2Q4CELNBLIhORrhLG+yBhAMQAXEDEC8A4gMOAIAAg1shAQAA";
 
     static int Main()

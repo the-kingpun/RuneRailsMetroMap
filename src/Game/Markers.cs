@@ -161,6 +161,7 @@ namespace RuneRailsMetroMap
         {
             get
             {
+                if (!View.IsValid()) return "";
                 string line = View.GetZDO().GetString(LineKey);
                 return line.Length > 0 || MapNetwork.Presets.Count == 0 ? line : MapNetwork.Presets[0].Name;
             }

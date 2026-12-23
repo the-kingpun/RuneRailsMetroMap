@@ -128,22 +128,24 @@ circle(23, 64, 10, BLUE)
 d.text((78 * SS, 64 * SS), "Station", font=font(20), fill=BLACK, anchor="mm")
 save(im, "piece_plaque.png")
 
-im, d = canvas()
-box(d, 3, 32, 125, 96, 2, DARK)
-box(d, 5, 34, 123, 94, 1, WHITE)
-d.text((10 * SS, 43 * SS), "Station", font=font(12), fill=BLACK, anchor="lm")
-d.text((118 * SS, 43 * SS), "9:41", font=font(10), fill=BLACK, anchor="rm")
-d.rectangle([10 * SS, 51 * SS, 118 * SS, 54 * SS], fill=RED)
-for left, way in ((10, -1), (67, 1)):
-    circle(left + 7, 65, 7, RED)
-    x = left + 7
-    d.polygon([(v[0] * SS, v[1] * SS) for v in ((x + way * 5, 65), (x - way * 2, 60), (x - way * 2, 70))], fill=WHITE)
-    for k in range(4):
-        y = 62 + k * 8
-        d.rectangle([(left + 18) * SS, (y - 1.5) * SS, (left + 33) * SS, (y + 1.5) * SS], fill=BLACK)
-        d.rectangle([(left + 41) * SS, (y - 1.5) * SS, (left + 50) * SS, (y + 1.5) * SS], fill=BLACK)
-        for dot in (35, 38): d.rectangle([(left + dot) * SS, y * SS, (left + dot + 1) * SS, (y + 1) * SS], fill=BLACK)
-save(im, "piece_eta.png")
+for n in (1, 2, 3, 4):
+    im, d = canvas()
+    box(d, 3, 8, 125, 72, 2, DARK)
+    box(d, 5, 10, 123, 70, 1, WHITE)
+    d.text((10 * SS, 19 * SS), "Station", font=font(12), fill=BLACK, anchor="lm")
+    d.text((118 * SS, 19 * SS), "9:41", font=font(10), fill=BLACK, anchor="rm")
+    d.rectangle([10 * SS, 27 * SS, 118 * SS, 30 * SS], fill=RED)
+    for left, way in ((10, -1), (67, 1)):
+        circle(left + 7, 41, 7, RED)
+        x = left + 7
+        d.polygon([(v[0] * SS, v[1] * SS) for v in ((x + way * 5, 41), (x - way * 2, 36), (x - way * 2, 46))], fill=WHITE)
+        for k in range(4):
+            y = 38 + k * 8
+            d.rectangle([(left + 18) * SS, (y - 1.5) * SS, (left + 33) * SS, (y + 1.5) * SS], fill=BLACK)
+            d.rectangle([(left + 41) * SS, (y - 1.5) * SS, (left + 50) * SS, (y + 1.5) * SS], fill=BLACK)
+            for dot in (35, 38): d.rectangle([(left + dot) * SS, y * SS, (left + dot + 1) * SS, (y + 1) * SS], fill=BLACK)
+    d.text((64 * SS, 100 * SS), f"{n}x{2 * n}", font=font(28), fill=BLACK, anchor="mm", stroke_width=3 * SS, stroke_fill=WHITE)
+    save(im, f"piece_eta{n}.png")
 
 for n in (2, 4, 8):
     im, d = canvas()

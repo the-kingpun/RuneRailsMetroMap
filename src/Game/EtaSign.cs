@@ -14,10 +14,10 @@ namespace RuneRailsMetroMap
     {
         private const float HeaderHeight = 62f, BarHeight = 8f, Gap = 10f, ColumnGap = 36f;
         private const float ArrowSize = 58f, RowHeight = 33f, PageHeight = 24f;
-        private const int RowsPerColumn = 7, NameSize = 27, SmallestName = 16;
+        private const int NameSize = 27, SmallestName = 16;
         private const float SecondsPerPage = 6f;
         private static readonly int DarkKey = "rrmm_eta_dark".GetStableHashCode();
-        /// <summary>Name of the chosen line. Empty follows the nearest line marker.</summary>
+        /// <summary>Name of the chosen line. Empty for the line of the closest track.</summary>
         private static readonly int LineKey = "rrmm_eta_line".GetStableHashCode();
 
         private sealed class Row { public Text Name, Dots, Time; }
@@ -25,7 +25,7 @@ namespace RuneRailsMetroMap
         private sealed class Column
         {
             public Image Disc, Arrow;
-            public readonly Row[] Rows = new Row[RowsPerColumn];
+            public Row[] Rows;
         }
 
         private struct Entry { public string Name, Time; }
@@ -41,12 +41,17 @@ namespace RuneRailsMetroMap
         private Text _name, _time, _message, _page;
         private readonly Column[] _columns = new Column[2];
         private float _dotWidth;
+        private int _rows;
         private Color _color = Color.gray;
         private List<int> _lines = new List<int>();
         private int _line = -1;
         private string _shown;
 
-        protected override float UnitsPerMetre => 250f;
+        /// <summary>
+        /// Larger signs have larger letters and also more rows. The smallest one needs small letters, or the header
+        /// would fill it.
+        /// </summary>
+        protected override float UnitsPerMetre => Width < 3f ? 560f : 1000f * Mathf.Pow(Width / 4f, 0.35f) / Width;
 
         private bool Dark => Saved(DarkKey);
 
@@ -65,10 +70,11 @@ namespace RuneRailsMetroMap
             _page = WorldUi.Text("Page", Canvas, 18, TextAnchor.MiddleRight);
             WorldUi.Place(_page.rectTransform, new Vector2(0f, -safe.y / 2f + PageHeight / 2f), new Vector2(safe.x, PageHeight));
 
+            _rows = Mathf.Max(1, Mathf.FloorToInt((safe.y - HeaderHeight - BarHeight - Gap - PageHeight) / RowHeight));
             for (int c = 0; c < _columns.Length; c++)
             {
-                var column = _columns[c] = new Column { Disc = Symbol("Disc", Icons.Dot, ArrowSize), Arrow = Symbol("Arrow", Icons.Arrow, ArrowSize * 0.66f) };
-                for (int r = 0; r < RowsPerColumn; r++)
+                var column = _columns[c] = new Column { Rows = new Row[_rows], Disc = Symbol("Disc", Icons.Dot, ArrowSize), Arrow = Symbol("Arrow", Icons.Arrow, ArrowSize * 0.66f) };
+                for (int r = 0; r < _rows; r++)
                     column.Rows[r] = new Row
                     {
                         Name = RowText("Name", TextAnchor.MiddleLeft), Dots = RowText("Dots", TextAnchor.MiddleRight),
@@ -118,13 +124,12 @@ namespace RuneRailsMetroMap
             else
             {
                 RailMap map = MapNetwork.Map;
-                Vector3 p = Station.transform.position;
-                MapStation here = map.FindStation(p.x, p.z, station);
-                _lines = here != null ? here.Departures.Select(d => d.Preset).Distinct().ToList() : new List<int>();
+                MapStation here = StationOnMap();
+                _lines = here != null ? here.Lines.Union(here.Departures.Select(d => d.Preset)).ToList() : new List<int>();
                 _line = ChooseLine(map);
                 _color = _lines.Count == 0 ? LineColor() : _line < 0 ? Settings.DefaultColor : Settings.ToColor(map.Presets[_line].Color);
                 if (_lines.Count > 0) ways = Ways(map, here.Departures.FindAll(d => d.Preset == _line));
-                else message = here == null ? "$rrmm_eta_unknown" : "$rrmm_eta_none";
+                if (ways.Count == 0) message = here == null ? "$rrmm_eta_unknown" : "$rrmm_eta_none";
             }
             Fill(ways, message);
         }
@@ -142,8 +147,8 @@ namespace RuneRailsMetroMap
         {
             if (_lines.Count == 0) return -1;
             string wanted = View.GetZDO().GetString(LineKey);
-            if (wanted.Length == 0) wanted = NearestLineMarker()?.Line ?? "";
-            int line = map.Presets.FindIndex(p => p.Name == wanted);
+            int line = wanted.Length > 0 ? map.Presets.FindIndex(p => p.Name == wanted) : -1;
+            if (!_lines.Contains(line)) line = LineOfTrack(_lines);
             return _lines.Contains(line) ? line : _lines[0];
         }
 
@@ -171,7 +176,7 @@ namespace RuneRailsMetroMap
 
         private void Fill(List<Way> ways, string message)
         {
-            int pages = Mathf.Max(1, ways.Count == 0 ? 1 : ways.Max(w => (w.Entries.Count + RowsPerColumn - 1) / RowsPerColumn));
+            int pages = Mathf.Max(1, ways.Count == 0 ? 1 : ways.Max(w => (w.Entries.Count + _rows - 1) / _rows));
             int page = (int)(Time.time / SecondsPerPage) % pages;
             // Only touch the texts when something is different: laying them out is slow.
             string state = message + "|" + page + "/" + pages + string.Concat(ways.Select(w =>
@@ -198,10 +203,10 @@ namespace RuneRailsMetroMap
                     column.Arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, way.Angle);
                 }
                 // A column that is through starts over while the longer one turns its pages.
-                int own = way == null ? 1 : Mathf.Max(1, (way.Entries.Count + RowsPerColumn - 1) / RowsPerColumn);
-                for (int r = 0; r < RowsPerColumn; r++)
+                int own = way == null ? 1 : Mathf.Max(1, (way.Entries.Count + _rows - 1) / _rows);
+                for (int r = 0; r < _rows; r++)
                 {
-                    int index = page % own * RowsPerColumn + r;
+                    int index = page % own * _rows + r;
                     bool used = way != null && index < way.Entries.Count;
                     Set(column.Rows[r], used ? way.Entries[index] : default, used,
                         left + ArrowSize + 14f, width - ArrowSize - 14f, top - (r + 0.5f) * RowHeight);

@@ -21,6 +21,8 @@ namespace RuneRailsMetroMap.Core
         public float X, Y;
         /// <summary>Half the size of the icon.</summary>
         public float Icon;
+        /// <summary>Space for the line colors to the right of the icon.</summary>
+        public float Extra;
         /// <summary>Size of the name. A width of 0 means no name, only an icon that names must not cover.</summary>
         public float Width, Height;
         public bool Major;
@@ -29,7 +31,7 @@ namespace RuneRailsMetroMap.Core
         public bool Shown;
         public Box Label;
 
-        public Box IconBox => new Box(X - Icon, Y - Icon, X + Icon, Y + Icon);
+        public Box IconBox => new Box(X - Icon, Y - Icon, X + Icon + Extra, Y + Icon);
     }
 
     /// <summary>A line from a crowd of stations to its names, for names that could not go next to it.</summary>

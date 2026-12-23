@@ -25,12 +25,12 @@ namespace RuneRailsMetroMap
             overlay._minimap = minimap;
             overlay._large = new MapView(minimap.m_mapImageLarge.transform, new MapStyle
             {
-                LineWidth = 5f, LinePercent = Settings.MainMapLineSize, Outline = 1.25f, MinorSize = 20f, MajorSize = 28f, TrainSize = 28f,
+                LineWidth = 5f, LinePercent = Settings.MainMapLineSize, Outline = 1.25f, MinorSize = 20f, MajorSize = 28f, TrainSize = 28f, IconPercent = Settings.MainMapIconSize,
                 FontSize = 16, FontPercent = Settings.MainMapNameSize, LabelColor = Color.white, LabelOutline = Color.black, Labels = true
             });
             overlay._small = new MapView(minimap.m_mapImageSmall.transform, new MapStyle
             {
-                LineWidth = 3f, LinePercent = Settings.MainMapLineSize, Outline = 1f, MinorSize = 12f, MajorSize = 16f, TrainSize = 18f
+                LineWidth = 3f, LinePercent = Settings.MainMapLineSize, Outline = 1f, MinorSize = 12f, MajorSize = 16f, TrainSize = 18f, IconPercent = Settings.MainMapIconSize
             });
             overlay.AddButton();
         }

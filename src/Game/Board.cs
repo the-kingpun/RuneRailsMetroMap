@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using RuneRailsMetroMap.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -89,47 +91,47 @@ namespace RuneRailsMetroMap
             return nearest;
         }
 
-        protected LineMarker NearestLineMarker()
+        /// <summary>The lines of the line markers in reach, nearest first.</summary>
+        private List<int> MarkerLines()
         {
-            LineMarker nearest = null;
-            float best = Settings.StationRadius.Value;
-            foreach (LineMarker marker in LineMarker.All)
-            {
-                float d = Vector3.Distance(marker.transform.position, Middle);
-                if (d > best) continue;
-                best = d;
-                nearest = marker;
-            }
-            return nearest;
+            List<LinePreset> presets = MapNetwork.Presets;
+            return LineMarker.All
+                .Select(m => new { m.Line, Distance = Vector3.Distance(m.transform.position, Middle) })
+                .Where(m => m.Distance <= Settings.StationRadius.Value).OrderBy(m => m.Distance)
+                .Select(m => presets.FindIndex(p => p.Name == m.Line)).Where(i => i >= 0).Distinct().ToList();
         }
 
         /// <summary>
-        /// Color of the nearest line marker. Without one in range, the color that the map shows at the station.
+        /// The line this board belongs to, as an index into the map's lines, or -1. Where several lines meet, the closest
+        /// track decides, so that signs at different platforms of one station show different lines.
+        /// </summary>
+        /// <param name="lines">The lines to choose from.</param>
+        protected int LineOfTrack(ICollection<int> lines) =>
+            MapNetwork.Map.NearestLine(RailGeometry.ToP3(Middle), Settings.StationRadius.Value, lines, MarkerLines());
+
+        /// <summary>What the map knows about the station of this board, or null.</summary>
+        protected MapStation StationOnMap()
+        {
+            if (Station == null) return null;
+            Vector3 p = Station.transform.position;
+            return MapNetwork.Map.FindStation(p.x, p.z, Station.GetText());
+        }
+
+        /// <summary>
+        /// Color of the line marker in reach. With markers of several lines, or none, the color of the closest track.
         /// </summary>
         protected Color LineColor()
         {
-            LineMarker nearest = NearestLineMarker();
-            if (nearest != null) return nearest.Color;
-            if (Station != null)
+            List<LinePreset> presets = MapNetwork.Presets;
+            List<int> lines = MarkerLines();
+            int line = lines.Count == 1 ? lines[0] : -1;
+            if (line < 0)
             {
-                Vector3 p = Station.transform.position;
-                RailMap map = MapNetwork.Map;
-                MapLine line = null;
-                float distance = RailMapBuilder.AttachDistance;
-                foreach (MapLine l in map.Lines)
-                {
-                    if (l.Presets.Length == 0) continue;
-                    for (int i = 0; i + 1 < l.Points.Count; i++)
-                    {
-                        float d = Geometry.DistanceToSegment(new P2(p.x, p.z), l.Points[i], l.Points[i + 1]);
-                        if (d >= distance) continue;
-                        distance = d;
-                        line = l;
-                    }
-                }
-                if (line != null) return Settings.ToColor(map.Presets[line.Presets[0]].Color);
+                if (lines.Count == 0) lines.AddRange(Enumerable.Range(0, presets.Count));
+                line = LineOfTrack(lines);
+                if (line < 0) line = lines.Count < presets.Count ? lines[0] : StationOnMap()?.Lines.DefaultIfEmpty(-1).First() ?? -1;
             }
-            return Settings.DefaultColor;
+            return line >= 0 && line < presets.Count ? Settings.ToColor(presets[line].Color) : Settings.DefaultColor;
         }
 
         /// <summary>A line at the top: the name of the station on the left, or the time of day on the right.</summary>

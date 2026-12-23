@@ -17,6 +17,7 @@ namespace RuneRailsMetroMap
         private const string SmallRailMapName = "rrmm_rail_map_2";
         private const string LargeRailMapName = "rrmm_rail_map_8";
         private const string PlaqueName = "rrmm_name_plaque";
+        /// <summary>The 2x4 sign. Placed signs depend on the name.</summary>
         private const string EtaSignName = "rrmm_eta_sign";
 
         /// <summary>Distance from the middle of the track to the sign post, so trains pass beside it.</summary>
@@ -85,9 +86,19 @@ namespace RuneRailsMetroMap
             BuildBoard<NamePlaque>(plaque, 4f, 1f);
             Add(plaque, "plaque", "piece_plaque.png", false, Need("FineWood", 4), Need("BronzeNails", 4), Need("DeerHide", 1));
 
-            GameObject eta = Clone(EtaSignName, "woodwall");
-            BuildBoard<EtaSign>(eta, 4f, 2f);
-            Add(eta, "eta", "piece_eta.png", false, Need("FineWood", 6), Need("BronzeNails", 6), Need("DeerHide", 2));
+            foreach (var sign in new[]
+                     {
+                         new { Name = EtaSignName + "_1", Height = 1, Wood = 3, Nails = 3, Hide = 1 },
+                         new { Name = EtaSignName, Height = 2, Wood = 6, Nails = 6, Hide = 2 },
+                         new { Name = EtaSignName + "_3", Height = 3, Wood = 10, Nails = 10, Hide = 4 },
+                         new { Name = EtaSignName + "_4", Height = 4, Wood = 16, Nails = 16, Hide = 8 }
+                     })
+            {
+                GameObject eta = Clone(sign.Name, "woodwall");
+                BuildBoard<EtaSign>(eta, sign.Height * 2f, sign.Height);
+                Add(eta, "eta" + sign.Height, "piece_eta" + sign.Height + ".png", false,
+                    Need("FineWood", sign.Wood), Need("BronzeNails", sign.Nails), Need("DeerHide", sign.Hide));
+            }
         }
 
         public static bool IsOurs(string prefab) => Names.Contains(prefab);
@@ -355,7 +366,14 @@ namespace RuneRailsMetroMap
                 { "rrmm_piece_plaque", "Rail Station Name Plaque" },
                 { "rrmm_piece_plaque_desc", "Shows the name and line color of the nearest rail station." },
                 { "rrmm_piece_eta", "Rail ETA Sign" },
-                { "rrmm_piece_eta_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },
+                { "rrmm_piece_eta1", "Rail ETA Sign 1x2" },
+                { "rrmm_piece_eta1_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },
+                { "rrmm_piece_eta2", "Rail ETA Sign 2x4" },
+                { "rrmm_piece_eta2_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },
+                { "rrmm_piece_eta3", "Rail ETA Sign 3x6" },
+                { "rrmm_piece_eta3_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },
+                { "rrmm_piece_eta4", "Rail ETA Sign 4x8" },
+                { "rrmm_piece_eta4_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },
                 { "rrmm_eta_unknown", "This station is not on the rail map yet.\nUse a Rail Map to update it." },
                 { "rrmm_eta_none", "No travel times to other stations on this line.\nUse a Rail Map after building tracks." },
                 { "rrmm_sample_stop", "Station" },

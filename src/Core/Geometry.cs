@@ -61,10 +61,15 @@ namespace RuneRailsMetroMap.Core
             return len;
         }
 
-        /// <summary>Douglas-Peucker simplification, so a long straight becomes a single segment.</summary>
-        public static List<P2> Simplify(List<P2> pts, float tolerance)
+        /// <summary>
+        /// Douglas-Peucker simplification, so a long straight becomes a single segment. Heights only tell tracks above
+        /// each other apart, so they may be off by a few times the tolerance.
+        /// </summary>
+        public static List<P3> Simplify(List<P3> points, float tolerance)
         {
-            if (pts.Count < 3) return new List<P2>(pts);
+            if (points.Count < 3) return new List<P3>(points);
+            const float height = 0.35f;
+            List<P3> pts = points.ConvertAll(p => new P3(p.X, p.Y * height, p.Z));
             var keep = new bool[pts.Count];
             keep[0] = keep[pts.Count - 1] = true;
             var stack = new Stack<KeyValuePair<int, int>>();
@@ -73,10 +78,11 @@ namespace RuneRailsMetroMap.Core
             {
                 var range = stack.Pop();
                 float worst = tolerance;
+                var chord = new[] { pts[range.Key], pts[range.Value] };
                 int index = -1;
                 for (int i = range.Key + 1; i < range.Value; i++)
                 {
-                    float d = DistanceToSegment(pts[i], pts[range.Key], pts[range.Value]);
+                    float d = ClosestOnPath(chord, pts[i], out _, out _);
                     if (d > worst) { worst = d; index = i; }
                 }
                 if (index < 0) continue;
@@ -84,17 +90,9 @@ namespace RuneRailsMetroMap.Core
                 stack.Push(new KeyValuePair<int, int>(range.Key, index));
                 stack.Push(new KeyValuePair<int, int>(index, range.Value));
             }
-            var result = new List<P2>();
-            for (int i = 0; i < pts.Count; i++) if (keep[i]) result.Add(pts[i]);
+            var result = new List<P3>();
+            for (int i = 0; i < pts.Count; i++) if (keep[i]) result.Add(points[i]);
             return result;
-        }
-
-        public static float DistanceToSegment(P2 p, P2 a, P2 b)
-        {
-            float dx = b.X - a.X, dz = b.Z - a.Z, len2 = dx * dx + dz * dz;
-            float t = len2 < 1e-9f ? 0f : Math.Max(0f, Math.Min(1f, ((p.X - a.X) * dx + (p.Z - a.Z) * dz) / len2));
-            float ex = a.X + dx * t - p.X, ez = a.Z + dz * t - p.Z;
-            return (float)Math.Sqrt(ex * ex + ez * ez);
         }
 
         /// <summary>Clips a segment to a rectangle (Liang-Barsky). Returns false when nothing is left.</summary>

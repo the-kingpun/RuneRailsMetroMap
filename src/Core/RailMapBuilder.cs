@@ -154,14 +154,12 @@ namespace RuneRailsMetroMap.Core
                 else placed.Add(new KeyValuePair<int, LineMarkerInput>(NodeOn(edge, along), marker));
             }
 
-            // After the markers, which cut edges in two.
-            var spots = new List<KeyValuePair<Edge, float>>();
+            var stationMarkers = new List<P3>();
             foreach (StationInput station in stations)
             {
                 P3 position = station.Position;
-                Edge edge = Nearest(station.Position, out P3 closest, out float along);
-                spots.Add(new KeyValuePair<Edge, float>(edge, along));
-                if (edge != null) position = closest;
+                stationMarkers.Add(position);
+                if (Nearest(station.Position, out P3 closest, out _) != null) position = closest;
                 else result.LooseStations++;
                 result.Map.Stations.Add(new MapStation
                 {
@@ -173,7 +171,7 @@ namespace RuneRailsMetroMap.Core
             RunColors(presets, placed);
             FillFromSwitches();
             foreach (Section s in _sections) s.Colors.Sort();
-            FindTravelTimes(result.Map.Stations, spots);
+            FindTravelTimes(result.Map.Stations, stationMarkers);
             AlignSides();
             foreach (Section s in _sections)
             {
@@ -182,7 +180,7 @@ namespace RuneRailsMetroMap.Core
                 result.Map.Lines.Add(new MapLine
                 {
                     Presets = colors,
-                    Points = Geometry.Simplify(s.Points.ConvertAll(p => new P2(p.X, p.Z)), SimplifyTolerance)
+                    Points = Geometry.Simplify(s.Points, SimplifyTolerance)
                 });
             }
             return result;

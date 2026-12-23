@@ -9,15 +9,30 @@ namespace RuneRailsMetroMap.Core
     {
         public TrainPhysics Physics = new TrainPhysics();
 
-        /// <summary>Stations by index: those at the end of a section belong to its node, others to a spot in it.</summary>
-        private Dictionary<int, List<int>> _atNode;
-        private Dictionary<int, List<KeyValuePair<float, int>>> _inSection;
+        /// <summary>
+        /// A station belongs to every line whose track comes this close to its marker, in metres. Large stations have
+        /// several tracks beside each other.
+        /// </summary>
+        public float StationReach = 20f;
+
+        /// <summary>A place on one line's track that counts as being at a station.</summary>
+        private struct Spot
+        {
+            public int Station, Color, Section;
+            /// <summary>The end of a section that the spot is at, or -1.</summary>
+            public int Node;
+            public float Along;
+        }
+
+        private Dictionary<int, List<Spot>> _atNode, _inSection;
 
         /// <summary>A train that is about to enter a section.</summary>
         private struct Arrival : IComparable<Arrival>
         {
             public Ride Ride;
             public End Enter;
+            /// <summary>How far into the section it starts, for a train that sets off there.</summary>
+            public float From;
             public int Order;
             public int CompareTo(Arrival o)
             {
@@ -26,52 +41,92 @@ namespace RuneRailsMetroMap.Core
             }
         }
 
-        private void FindTravelTimes(List<MapStation> stations, List<KeyValuePair<Edge, float>> spots)
+        private void FindTravelTimes(List<MapStation> stations, List<P3> markers)
         {
-            _atNode = new Dictionary<int, List<int>>();
-            _inSection = new Dictionary<int, List<KeyValuePair<float, int>>>();
+            _atNode = new Dictionary<int, List<Spot>>();
+            _inSection = new Dictionary<int, List<Spot>>();
+            var spots = new List<Spot>[stations.Count];
             for (int i = 0; i < stations.Count; i++)
             {
-                if (spots[i].Key == null) continue;
-                Section s = Locate(spots[i], out int section, out float along);
-                int node = NodeNear(s, along);
-                if (node >= 0) Add(_atNode, node, i);
-                else Add(_inSection, section, new KeyValuePair<float, int>(along, i));
-            }
-            foreach (var list in _inSection.Values) list.Sort((a, b) => a.Key.CompareTo(b.Key));
-
-            for (int i = 0; i < stations.Count; i++)
-            {
-                if (spots[i].Key == null) continue;
-                Section s = Locate(spots[i], out int section, out float along);
-                int node = NodeNear(s, along);
-                P3 forward = s.Direction(along);
-                // The ways out of the station, with the distance that is left of the section.
-                var ways = node < 0
-                    ? new List<End> { new End(section, true), new End(section, false) }
-                    : _ends[node];
-                var colors = ways.SelectMany(w => _sections[w.Section].Colors).Distinct().OrderBy(c => c).ToList();
-                if (colors.Count == 0) colors.Add(-1);
-                foreach (int color in colors)
-                foreach (bool ahead in new[] { true, false })
+                spots[i] = FindSpots(i, markers[i]);
+                stations[i].Lines = spots[i].Select(s => s.Color).Where(c => c >= 0).Distinct().OrderBy(c => c).ToArray();
+                foreach (Spot s in spots[i])
                 {
-                    List<End> starts = ways.FindAll(w => HasColor(w.Section, color) &&
-                        (node < 0 ? w.Start == ahead : Dot(_sections[w.Section].Leaving(w.Start), forward) >= 0f == ahead));
-                    if (starts.Count == 0) continue;
-                    Dictionary<int, float> times = Travel(starts, node < 0 ? along : (float?)null, color);
-                    times.Remove(i);
-                    if (times.Count == 0) continue;
-                    P3 heading = node < 0
-                        ? ahead ? forward : new P3(-forward.X, -forward.Y, -forward.Z)
-                        : Unit(_sections[starts[0].Section].Leaving(starts[0].Start));
-                    stations[i].Departures.Add(new Departure
-                    {
-                        Preset = color, Heading = heading,
-                        Stops = times.OrderBy(t => t.Value).Select(t => new Stop { Station = t.Key, Seconds = t.Value }).ToList()
-                    });
+                    if (s.Node >= 0) Add(_atNode, s.Node, s);
+                    else Add(_inSection, s.Section, s);
                 }
             }
+            foreach (var list in _inSection.Values) list.Sort((a, b) => a.Along.CompareTo(b.Along));
+
+            for (int i = 0; i < stations.Count; i++)
+            foreach (var line in spots[i].GroupBy(s => s.Color).OrderBy(g => g.Key))
+            foreach (bool ahead in new[] { true, false })
+            {
+                // The nearest track of the line decides what "ahead" is. Tracks beside it run about the same way.
+                Spot first = line.First();
+                P3 forward = _sections[first.Section].Direction(first.Along);
+                var starts = new List<Arrival>();
+                P3? heading = null;
+                foreach (Spot spot in line)
+                foreach (End way in WaysFrom(spot))
+                {
+                    Section s = _sections[way.Section];
+                    P3 leaving = spot.Node >= 0 ? Unit(s.Leaving(way.Start)) : s.Direction(spot.Along);
+                    if (spot.Node < 0 && !way.Start) leaving = new P3(-leaving.X, -leaving.Y, -leaving.Z);
+                    if (Dot(leaving, forward) >= 0f != ahead) continue;
+                    heading = heading ?? leaving;
+                    float from = spot.Node >= 0 ? 0f : way.Start ? spot.Along : s.Length - spot.Along;
+                    starts.Add(new Arrival { Ride = Physics.Start(), Enter = way, From = from });
+                }
+                if (starts.Count == 0) continue;
+                Dictionary<int, float> times = Travel(starts, line.Key);
+                times.Remove(i);
+                if (times.Count == 0) continue;
+                stations[i].Departures.Add(new Departure
+                {
+                    Preset = line.Key, Heading = heading.Value,
+                    Stops = times.OrderBy(t => t.Value).Select(t => new Stop { Station = t.Key, Seconds = t.Value }).ToList()
+                });
+            }
         }
+
+        /// <summary>
+        /// Where the station is on each track of each line in reach, nearest first. Track without a line counts only
+        /// when there is nothing else.
+        /// </summary>
+        private List<Spot> FindSpots(int station, P3 marker)
+        {
+            var best = new Dictionary<int, KeyValuePair<float, float>>();
+            foreach (Edge e in _edges)
+            {
+                if (P3.Distance(e.Path[0], marker) - e.Length > StationReach) continue;
+                float d = Geometry.ClosestOnPath(e.Path, marker, out _, out float along);
+                if (d > StationReach || best.TryGetValue(e.Section, out var before) && before.Key <= d) continue;
+                best[e.Section] = new KeyValuePair<float, float>(d, e.Offset + (e.Reversed ? e.Length - along : along));
+            }
+            var spots = new List<Spot>();
+            bool colored = best.Keys.Any(s => _sections[s].Colors.Count > 0);
+            foreach (var near in best.OrderBy(b => b.Value.Key).ThenBy(b => b.Key))
+            {
+                Section s = _sections[near.Key];
+                float along = near.Value.Value;
+                int node = along <= JoinTolerance ? s.StartNode : along >= s.Length - JoinTolerance ? s.EndNode : -1;
+                foreach (int color in s.Colors.Count > 0 ? s.Colors : colored ? new List<int>() : new List<int> { -1 })
+                {
+                    // At the end of a section the track may run on and come even closer. That place is the station then.
+                    if (node >= 0 && (spots.Exists(o => o.Node == node && o.Color == color) ||
+                                      _ends[node].Exists(e => HasColor(e.Section, color) && best.TryGetValue(e.Section, out var other) &&
+                                                              other.Key < near.Value.Key - 0.05f))) continue;
+                    spots.Add(new Spot { Station = station, Color = color, Section = near.Key, Node = node, Along = along });
+                }
+            }
+            return spots;
+        }
+
+        /// <summary>The sections that a train can set off into. It is inside the section when there is no node.</summary>
+        private IEnumerable<End> WaysFrom(Spot spot) => spot.Node < 0
+            ? new[] { new End(spot.Section, true), new End(spot.Section, false) }
+            : _ends[spot.Node].Where(e => HasColor(e.Section, spot.Color));
 
         private static void Add<T>(Dictionary<int, List<T>> lists, int key, T value)
         {
@@ -79,56 +134,47 @@ namespace RuneRailsMetroMap.Core
             list.Add(value);
         }
 
-        private Section Locate(KeyValuePair<Edge, float> spot, out int section, out float along)
-        {
-            Edge e = spot.Key;
-            section = e.Section;
-            along = e.Offset + (e.Reversed ? e.Length - spot.Value : spot.Value);
-            return _sections[section];
-        }
-
-        private int NodeNear(Section s, float along) =>
-            along <= JoinTolerance ? s.StartNode : along >= s.Length - JoinTolerance ? s.EndNode : -1;
-
         private bool HasColor(int section, int color) =>
             color < 0 ? _sections[section].Colors.Count == 0 : _sections[section].Colors.Contains(color);
 
         /// <summary>The time to every station that a train reaches on one line without reversing.</summary>
-        /// <param name="starts">The section ends that the train comes from.</param>
-        /// <param name="along">Where in the section the train starts, or null for the very end.</param>
-        private Dictionary<int, float> Travel(List<End> starts, float? along, int color)
+        /// <param name="starts">Trains that set off at the same time, one on each track.</param>
+        private Dictionary<int, float> Travel(List<Arrival> starts, int color)
         {
             var times = new Dictionary<int, float>();
             var seen = new HashSet<End>();
             var open = new SortedSet<Arrival>();
             int order = 0;
-            foreach (End start in starts) open.Add(new Arrival { Ride = Physics.Start(), Enter = start, Order = order++ });
-            bool first = true;
+            foreach (Arrival start in starts)
+            {
+                Arrival a = start;
+                a.Order = order++;
+                open.Add(a);
+            }
             while (open.Count > 0)
             {
                 Arrival a = open.Min;
                 open.Remove(a);
-                bool partly = first && along.HasValue;
-                first = false;
-                // The rest of the first section is not all of it, so a loop may come back to it.
-                if (!partly && !seen.Add(a.Enter)) continue;
+                // The rest of a section is not all of it, so a loop may come back to it.
+                if (a.From <= 0f && !seen.Add(a.Enter)) continue;
                 Section s = _sections[a.Enter.Section];
                 Ride ride = a.Ride;
-                float at = partly ? (a.Enter.Start ? along.Value : s.Length - along.Value) : 0f;
-                if (_inSection.TryGetValue(a.Enter.Section, out var inside))
+                float at = a.From;
+                if (_inSection.TryGetValue(a.Enter.Section, out List<Spot> inside))
                     for (int k = 0; k < inside.Count; k++)
                     {
-                        var station = inside[a.Enter.Start ? k : inside.Count - 1 - k];
-                        float where = a.Enter.Start ? station.Key : s.Length - station.Key;
-                        if (where < at) continue;
+                        Spot spot = inside[a.Enter.Start ? k : inside.Count - 1 - k];
+                        float where = a.Enter.Start ? spot.Along : s.Length - spot.Along;
+                        if (where < at || spot.Color != color) continue;
                         Drive(ref ride, s, a.Enter.Start, at, where);
                         at = where;
-                        Arrive(times, station.Value, ride.Seconds);
+                        Arrive(times, spot.Station, ride.Seconds);
                     }
                 Drive(ref ride, s, a.Enter.Start, at, s.Length);
 
                 int node = a.Enter.Start ? s.EndNode : s.StartNode;
-                if (_atNode.TryGetValue(node, out List<int> here)) foreach (int station in here) Arrive(times, station, ride.Seconds);
+                if (_atNode.TryGetValue(node, out List<Spot> here))
+                    foreach (Spot spot in here) if (spot.Color == color) Arrive(times, spot.Station, ride.Seconds);
                 var exit = new End(a.Enter.Section, !a.Enter.Start);
                 foreach (End next in _ends[node])
                     if (HasColor(next.Section, color) && !seen.Contains(next) && Continues(exit, next))

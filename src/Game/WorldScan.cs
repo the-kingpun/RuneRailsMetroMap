@@ -18,7 +18,7 @@ namespace RuneRailsMetroMap
         public static RailMap Run(List<LinePreset> presets, out string message)
         {
             Stopwatch watch = Stopwatch.StartNew();
-            var builder = new RailMapBuilder { Physics = RuneRailsSpeed.Read() };
+            var builder = new RailMapBuilder { Physics = RuneRailsSpeed.Read(), StationReach = Settings.StationRadius.Value };
             var lines = new List<LineMarkerInput>();
             var stations = new List<StationInput>();
             var ignore = new List<P3>();

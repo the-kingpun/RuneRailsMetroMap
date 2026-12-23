@@ -19,6 +19,8 @@ namespace RuneRailsMetroMap
         public Color LabelColor;
         /// <summary>The setting that makes lines thicker or thinner, in percent.</summary>
         public ConfigEntry<int> LinePercent;
+        /// <summary>The setting that makes station icons larger or smaller, in percent.</summary>
+        public ConfigEntry<int> IconPercent;
         /// <summary>Drawn around the letters, so names can be read on top of lines and terrain.</summary>
         public Color LabelOutline;
         /// <summary>False on the small corner map, where names would cover everything.</summary>
@@ -43,6 +45,9 @@ namespace RuneRailsMetroMap
             public RectTransform Icon;
             public Image Image;
             public Text Label;
+            /// <summary>One dot for each line, at a station with several, and their width together with the gap.</summary>
+            public readonly List<KeyValuePair<Image, Color>> Dots = new List<KeyValuePair<Image, Color>>();
+            public float DotSpace;
             public Vector2 Position;
             /// <summary>Null when there is no room for the name among the others.</summary>
             public Vector2? LabelOffset;
@@ -101,18 +106,19 @@ namespace RuneRailsMetroMap
             var items = new List<FitItem>();
             foreach (StationView s in _stations)
             {
-                float half = s.Icon.sizeDelta.x / 2f, left = half, right = half, down = half, up = half;
+                float half = s.Icon.sizeDelta.x / 2f, left = half, right = half + s.DotSpace, down = half, up = half;
                 if (s.Label)
                 {
                     float width = LabelWidth(s), line = LabelHeight(s);
                     if (below)
                     {
-                        left = right = Mathf.Max(half, width / 2f);
+                        left = Mathf.Max(half, width / 2f);
+                        right = Mathf.Max(right, width / 2f + s.DotSpace / 2f);
                         down = half * 1.2f + line;
                     }
                     else
                     {
-                        right = half * 1.2f + width;
+                        right += half * 0.2f + width;
                         down = up = Mathf.Max(half, line / 2f);
                     }
                 }
@@ -129,7 +135,7 @@ namespace RuneRailsMetroMap
 
         private static LabelItem Item(StationView s) => new LabelItem
         {
-            X = s.Position.x, Y = s.Position.y, Icon = s.Icon.sizeDelta.x / 2f, Major = s.Station.Major,
+            X = s.Position.x, Y = s.Position.y, Icon = s.Icon.sizeDelta.x / 2f, Extra = s.DotSpace, Major = s.Station.Major,
             Width = s.Label ? LabelWidth(s) : 0f, Height = s.Label ? LabelHeight(s) : 0f
         };
 
@@ -207,6 +213,7 @@ namespace RuneRailsMetroMap
                 foreach (StationView s in _stations)
                 {
                     s.Image.color = tint;
+                    foreach (var dot in s.Dots) dot.Key.color = dot.Value * tint;
                     if (!s.Label) continue;
                     s.Label.color = _style.LabelColor * tint;
                     s.Label.GetComponent<Outline>().effectColor = _style.LabelOutline * tint;
@@ -262,11 +269,33 @@ namespace RuneRailsMetroMap
             foreach (MapStation station in map.Stations)
             {
                 var view = new StationView { Station = station };
-                float size = station.Major ? _style.MajorSize : _style.MinorSize;
+                float size = (station.Major ? _style.MajorSize : _style.MinorSize) * _style.IconPercent.Value / 100f;
                 view.Image = CreateIcon("Station", _stationRoot, station.Major ? Icons.Major : Icons.Minor, size);
                 view.Icon = view.Image.rectTransform;
+                if (station.Lines.Length > 1) AddDots(view, size, map.Presets);
                 if (_style.Labels && station.Name.Length > 0) view.Label = CreateLabel(station.Name, station.Major);
                 _stations.Add(view);
+            }
+        }
+
+        /// <summary>
+        /// The colors of the lines that meet at a station, stacked beside its icon and together as tall as the icon.
+        /// </summary>
+        private static void AddDots(StationView view, float size, List<LinePreset> presets)
+        {
+            int[] lines = view.Station.Lines;
+            float dot = size / lines.Length, gap = size * 0.06f;
+            view.DotSpace = gap + dot;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var place = new Vector3(size / 2f + gap + dot / 2f, size / 2f - (i + 0.5f) * dot);
+                // A dark rim, like that of the station icon, keeps the dot apart from the map and the rail lines.
+                foreach (bool rim in new[] { true, false })
+                {
+                    Image image = CreateIcon("Line", view.Icon, Icons.Dot, rim ? dot : dot * 0.76f);
+                    image.rectTransform.localPosition = place;
+                    view.Dots.Add(new KeyValuePair<Image, Color>(image, rim ? new Color(0.08f, 0.08f, 0.08f) : Settings.ToColor(presets[lines[i]].Color)));
+                }
             }
         }
 
@@ -356,7 +385,7 @@ namespace RuneRailsMetroMap
                 LabelItem alone = Item(hovered);
                 LabelLayout.Arrange(new[] { alone }, Area);
                 hovered.Label.rectTransform.localPosition = hovered.Position +
-                    (alone.Shown ? OffsetOf(alone) : new Vector2(alone.Icon * 1.2f, 0f));
+                    (alone.Shown ? OffsetOf(alone) : new Vector2(alone.Icon * 1.2f + alone.Extra, 0f));
                 hovered.Label.transform.SetAsLastSibling();
             }
             foreach (StationView s in _stations)
