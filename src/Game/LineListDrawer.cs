@@ -48,8 +48,8 @@ namespace RuneRailsMetroMap
                 row.Color = GUILayout.TextField(row.Color, 7, GUILayout.Width(90f));
                 if (GUILayout.Button("Up", GUILayout.Width(36f))) up = i;
                 if (GUILayout.Button("Remove", GUILayout.Width(70f))) remove = i;
-                if (row.Name.Trim().Length == 0) GUILayout.Label("Needs a name");
-                else if (!valid) GUILayout.Label("Needs a color such as #DA291C");
+                // Always there: the number of controls must not change while a key press is handled.
+                GUILayout.Label(!valid ? "Needs a color such as #DA291C" : row.Name.Trim().Length == 0 ? "Needs a name" : "");
                 GUILayout.EndHorizontal();
             }
 
