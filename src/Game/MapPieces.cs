@@ -20,6 +20,7 @@ namespace RuneRailsMetroMap
         private const string PlaqueName = "rrmm_name_plaque";
         /// <summary>The 2x4 sign. Placed signs depend on the name.</summary>
         private const string EtaSignName = "rrmm_eta_sign";
+        private const string PillarName = "rrmm_station_pillar";
 
         /// <summary>Distance from the middle of the track to the sign post, so trains pass beside it.</summary>
         public const float PostOffset = 1.5f;
@@ -110,6 +111,10 @@ namespace RuneRailsMetroMap
                 Add(eta, "eta" + sign.Height, "piece_eta" + sign.Height + ".png", false,
                     Need("FineWood", sign.Wood), Need("BronzeNails", sign.Nails), Need("DeerHide", sign.Hide));
             }
+
+            GameObject pillar = Clone(PillarName, "woodwall");
+            BuildPillar(pillar);
+            Add(pillar, "pillar", "piece_pillar.png", false, Need("FineWood", 8), Need("BronzeNails", 8), Need("DeerHide", 2));
         }
 
         public static bool IsOurs(string prefab) => Names.Contains(prefab);
@@ -358,6 +363,27 @@ namespace RuneRailsMetroMap
             board.Height = height;
         }
 
+        /// <summary>A square pillar with snap points in all corners, and in the middle of its top and bottom.</summary>
+        private static void BuildPillar(GameObject prefab)
+        {
+            const float width = 0.5f, height = 4f;
+            var center = new Vector3(0f, height / 2f, 0f);
+            var size = new Vector3(width, height, width);
+            new ShapeMesh().Box(center, size).Build(Looks(prefab), Board.SlabName, Plain(0.06f, 0.06f, 0.06f));
+            new ShapeMesh().Box(center, size).Build(Looks(prefab), StationPillar.LightSlabName, Plain(0.86f, 0.84f, 0.8f)).SetActive(false);
+            Collider(prefab, center, size);
+            foreach (float y in new[] { 0f, height })
+            {
+                SnapPoint(prefab, new Vector3(0f, y, 0f));
+                foreach (float x in new[] { -width / 2f, width / 2f })
+                foreach (float z in new[] { -width / 2f, width / 2f })
+                    SnapPoint(prefab, new Vector3(x, y, z));
+            }
+            var pillar = prefab.AddComponent<StationPillar>();
+            pillar.Width = width;
+            pillar.Height = height;
+        }
+
         private static void AddTexts()
         {
             LocalizationManager.Instance.GetLocalization().AddTranslation("English", new Dictionary<string, string>
@@ -383,6 +409,8 @@ namespace RuneRailsMetroMap
                 { "rrmm_piece_plaque2_desc", "Shows the name and line colors of the nearest rail station." },
                 { "rrmm_piece_plaque4", "Rail Station Name Plaque 4x16" },
                 { "rrmm_piece_plaque4_desc", "Shows the name and line colors of the nearest rail station." },
+                { "rrmm_piece_pillar", "Rail Station Pillar 0.5x4" },
+                { "rrmm_piece_pillar_desc", "Marks a station from afar. Shows the system logo, the line colors and the name of the nearest rail station on all four sides." },
                 { "rrmm_piece_eta", "Rail ETA Sign" },
                 { "rrmm_piece_eta1", "Rail ETA Sign 1x2" },
                 { "rrmm_piece_eta1_desc", "Lists the stations on the line of the nearest rail station, in both directions, with the travel time by train." },

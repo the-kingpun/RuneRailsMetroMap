@@ -26,6 +26,8 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<string> MinorStationIcon;
         public static ConfigEntry<string> MajorStationIcon;
         public static ConfigEntry<string> TrainIcon;
+        public static ConfigEntry<string> LightLogo;
+        public static ConfigEntry<string> DarkLogo;
 
         private static ConfigEntry<string> _lines;
 
@@ -82,6 +84,12 @@ namespace RuneRailsMetroMap
             MinorStationIcon = config.Bind("Icons", "Minor station icon", "", "Image for minor stations." + iconHelp);
             MajorStationIcon = config.Bind("Icons", "Major station icon", "", "Image for major stations." + iconHelp);
             TrainIcon = config.Bind("Icons", "Train icon", "", "Image for trains." + iconHelp);
+
+            const string logoHelp = " Leave empty for the built-in logo. If only one of the two logos is set, it is used on " +
+                                    "all signs. PNG or JPG, up to 1 MB, 256 pixels tall recommended. Full path, or a path relative " +
+                                    "to BepInEx/config. On a server, the server's logo counts, and players get it from there.";
+            LightLogo = config.Bind("Icons", "System logo for light signs", "", "The logo of the rail system on signs with a white background." + logoHelp);
+            DarkLogo = config.Bind("Icons", "System logo for dark signs", "", "The logo of the rail system on signs with a black background, and on Rail Maps with the world map." + logoHelp);
 
             config.SettingChanged += (_, __) =>
             {
@@ -212,7 +220,7 @@ namespace RuneRailsMetroMap
             }
         }
 
-        private static Sprite ToSprite(byte[] png)
+        public static Sprite ToSprite(byte[] png)
         {
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
             if (!AssetUtils.LoadImage(texture, png)) return null;

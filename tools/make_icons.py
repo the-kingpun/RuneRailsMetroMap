@@ -162,3 +162,16 @@ for n in (2, 4, 8):
         circle(x, y, 5, WHITE)
     d.text((64 * SS, 100 * SS), f"{n}x{n}", font=font(28), fill=BLACK, anchor="mm")
     save(im, f"piece_map{n}.png")
+
+im, d = canvas()
+box(d, 47, 4, 81, 124, 1, DARK)
+box(d, 49, 6, 79, 122, 0, BLACK)
+box(d, 53, 10, 75, 32, 3, WHITE)
+d.text((64 * SS, 21 * SS), "R", font=font(19), fill=BLACK, anchor="mm")
+for y, c in ((37, RED), (43, (255, 199, 44, 255)), (49, GREEN)):
+    d.rectangle([49 * SS, y * SS, 79 * SS - 1, (y + 6) * SS - 1], fill=c)
+name = Image.new("RGBA", (62 * SS, 24 * SS), (0, 0, 0, 0))
+ImageDraw.Draw(name).text((0, 12 * SS), "Station", font=font(14), fill=WHITE, anchor="lm")
+name = name.rotate(-90, expand=True)
+im.alpha_composite(name, (52 * SS, 59 * SS))
+save(im, "piece_pillar.png")

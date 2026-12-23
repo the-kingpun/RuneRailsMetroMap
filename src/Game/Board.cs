@@ -49,10 +49,19 @@ namespace RuneRailsMetroMap
             Ghost = View == null || View.GetZDO() == null;
             if (Jotunn.Managers.GUIManager.IsHeadless()) return;
             Units = UnitsPerMetre;
-            Canvas = WorldUi.Canvas("Front", transform, Size, Units);
-            Canvas.localPosition = new Vector3(0f, Height / 2f, -MapPieces.BoardDepth / 2f - 0.01f);
+            Canvas = CreateFront();
             Create();
         }
+
+        protected virtual RectTransform CreateFront()
+        {
+            RectTransform front = WorldUi.Canvas("Front", transform, Size, Units);
+            front.localPosition = new Vector3(0f, Height / 2f, -MapPieces.BoardDepth / 2f - 0.01f);
+            return front;
+        }
+
+        /// <summary>Whether something can be seen from here, a place relative to the piece.</summary>
+        protected virtual bool SeenFrom(Vector3 place) => place.z < 0f;
 
         protected abstract void Create();
         protected abstract void Draw(Transform eye, float light);
@@ -66,7 +75,7 @@ namespace RuneRailsMetroMap
             if (camera == null) return;
             Transform eye = camera.transform;
             bool visible = Vector3.Distance(eye.position, transform.position) < ViewDistance &&
-                           transform.InverseTransformPoint(eye.position).z < 0f;
+                           SeenFrom(transform.InverseTransformPoint(eye.position));
             if (Canvas.gameObject.activeSelf != visible) Canvas.gameObject.SetActive(visible);
             if (!visible) return;
             if (Time.time - _looked >= LookInterval)
@@ -137,6 +146,32 @@ namespace RuneRailsMetroMap
             return line >= 0 && line < presets.Count ? Settings.ToColor(presets[line].Color) : Settings.DefaultColor;
         }
 
+        /// <summary>The color of every line of the station, as beside its icon on the map.</summary>
+        protected List<Color> StationColors()
+        {
+            if (Ghost) return new List<Color> { Settings.ToColor(MapNetwork.Presets[0].Color) };
+            if (Station == null) return new List<Color>();
+            MapStation here = StationOnMap();
+            // Until a Rail Map has been used, go by the line marker.
+            return here == null || here.Lines.Length == 0
+                ? new List<Color> { LineColor() }
+                : here.Lines.Select(l => Settings.ToColor(MapNetwork.Map.Presets[l].Color)).ToList();
+        }
+
+        /// <summary>Puts the logo in the upper left corner, and the name of the station in the room that is left beside it.</summary>
+        private protected void PlaceHeader(LogoImage logo, Text name, float height)
+        {
+            Vector2 safe = SafeSize;
+            float left = -safe.x / 2f, y = (safe.y - height) / 2f, start = logo.Size.x + height * 0.22f, width = safe.x * HeaderNamePart - start;
+            logo.Place(new Vector2(left + logo.Size.x / 2f, y));
+            WorldUi.Place(name.rectTransform, new Vector2(left + start + width / 2f, y), new Vector2(width, height));
+        }
+
+        private protected LogoImage HeaderLogo(float height) => new LogoImage(Canvas, new Vector2(height * 2.5f, height));
+
+        /// <summary>The part of the top line that the logo and the station name may take. The time has the rest.</summary>
+        private const float HeaderNamePart = 0.66f;
+
         /// <summary>A line at the top: the name of the station on the left, or the time of day on the right.</summary>
         protected Text HeaderText(string name, TextAnchor align, int size, float height)
         {
@@ -145,7 +180,7 @@ namespace RuneRailsMetroMap
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             Vector2 safe = SafeSize;
             bool left = align == TextAnchor.MiddleLeft;
-            float width = safe.x * (left ? 0.66f : 0.32f), x = (safe.x - width) / 2f;
+            float width = safe.x * (left ? HeaderNamePart : 0.32f), x = (safe.x - width) / 2f;
             WorldUi.Place(text.rectTransform, new Vector2(left ? -x : x, (safe.y - height) / 2f), new Vector2(width, height));
             return text;
         }

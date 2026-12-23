@@ -79,6 +79,7 @@ namespace RuneRailsMetroMap
             _requestTimer = _trainTimer = _answerTimer = 0f;
             _lastRebuild = -RebuildCooldown;
             SetMap(new RailMap());
+            Logo.OnWorldStart(IsServer);
             if (IsServer) Load();
         }
 
@@ -93,6 +94,7 @@ namespace RuneRailsMetroMap
                     SetMap(_scanned.WithPresets(Settings.LoadPresets()));
                     SendMap(ZRoutedRpc.Everybody);
                 }
+                Logo.Update(dt);
                 TrainTracker.Update(dt);
                 _trainTimer += dt;
                 if (_trainTimer >= TrainInterval)
@@ -160,6 +162,7 @@ namespace RuneRailsMetroMap
                 try
                 {
                     Settings.Reload();
+                    Logo.Reload();
                     _scanned = WorldScan.Run(Settings.LoadPresets(), out message);
                     SetMap(_scanned);
                     Save();
@@ -176,7 +179,9 @@ namespace RuneRailsMetroMap
 
         private static void OnRequestMap(long sender)
         {
-            if (IsServer) SendMap(sender);
+            if (!IsServer) return;
+            SendMap(sender);
+            Logo.Send(sender);
         }
 
         private static void SendMap(long target)

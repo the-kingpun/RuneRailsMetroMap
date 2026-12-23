@@ -12,7 +12,7 @@ namespace RuneRailsMetroMap
     /// </summary>
     public sealed class EtaSign : Board
     {
-        private const float HeaderHeight = 62f, BarHeight = 8f, Gap = 10f, ColumnGap = 36f;
+        private const float HeaderHeight = 62f, BarHeight = 8f, Gap = 10f, LogoGap = 8f, ColumnGap = 36f;
         private const float ArrowSize = 58f, RowHeight = 33f, PageHeight = 24f;
         private const int NameSize = 27, SmallestName = 16;
         private const float SecondsPerPage = 6f;
@@ -39,6 +39,7 @@ namespace RuneRailsMetroMap
 
         private Image _background, _bar;
         private Text _name, _time, _message, _page;
+        private LogoImage _logo;
         private readonly Column[] _columns = new Column[2];
         private float _dotWidth;
         private int _rows;
@@ -62,6 +63,7 @@ namespace RuneRailsMetroMap
             Vector2 safe = SafeSize;
             _name = HeaderText("Station", TextAnchor.MiddleLeft, 50, HeaderHeight);
             _time = HeaderText("Time", TextAnchor.MiddleRight, 40, HeaderHeight);
+            _logo = HeaderLogo(HeaderHeight - LogoGap);
             _bar = WorldUi.Add<Image>("Line", Canvas);
             WorldUi.Place(_bar.rectTransform, new Vector2(0f, safe.y / 2f - HeaderHeight - BarHeight / 2f), new Vector2(safe.x, BarHeight));
 
@@ -247,6 +249,8 @@ namespace RuneRailsMetroMap
         {
             Color ink = WorldUi.Tint(Dark ? Color.white : Color.black, light);
             _background.color = WorldUi.Tint(Dark ? new Color(0.04f, 0.04f, 0.04f) : Color.white, light);
+            if (_logo.Refresh(Dark)) PlaceHeader(_logo, _name, HeaderHeight);
+            _logo.Draw(light);
             _name.color = _time.color = _message.color = _page.color = ink;
             _bar.color = WorldUi.Tint(_color, light);
             // Black on light lines such as yellow.

@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.6.1.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.7.0.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -19,6 +19,7 @@ All pieces are in the Hammer (Misc, or the categories you choose in the settings
 | **Rail Ignore Track** | | |
 | **Rail Map** 2x2, 4x4 and 8x8 m | Scan the world and rebuild the map. On a station: send a train there | White or world map background |
 | **Rail Station Name Plaque** 0.5x2, 1x4, 2x8 and 4x16 m | White or black background | |
+| **Rail Station Pillar** 0.5x4 m | White or black background | |
 | **Rail ETA Sign** 1x2, 2x4, 3x6 and 4x8 m | Next line, at a station with several lines | White or black background |
 
 The markers snap to the end of a track piece. The pole stands 1.5 m to the side, with the sign parallel to the track. Rotate the piece to choose the side. While you place one, a red line shows the way from the snap point to the pole.
@@ -29,9 +30,11 @@ While you place a map or a plaque, an example on its front shows which way it fa
 
 Tracks, line colors, stations, travel times and ignored tracks change only when someone uses a Rail Map. Trains move on their own.
 
-**Rail Map.** Everything is scaled to fit, station names included. The top shows the time and the name of the nearest station marker. The red pin is you. Point at a station and press Use or click to [send a train there](#destination-mode). The world map background shows only what you have discovered yourself or from a cartography table.
+**Rail Map.** Everything is scaled to fit, station names included. The top shows the system logo, the name of the nearest station marker and the time. The red pin is you. Point at a station and press Use or click to [send a train there](#destination-mode). The world map background shows only what you have discovered yourself or from a cartography table.
 
-**Rail Station Name Plaque.** Shows the name of the nearest station marker and a color dot for every line of that station, stacked like on the map. Until a Rail Map has been used, it shows the color of the line marker in range. The name grows with the plaque, and larger plaques can be read from farther away.
+**Rail Station Name Plaque.** Shows the [system logo](#system-logo), the name of the nearest station marker and a color dot for every line of that station, stacked like on the map. Until a Rail Map has been used, it shows the color of the line marker in range. The name grows with the plaque, and larger plaques can be read from farther away.
+
+**Rail Station Pillar.** Half a metre wide and four metres tall, the same on all four sides: the system logo, a color ring for every line of the station, and the station name reading downwards. It snaps at all its corners and at the middle of its top and bottom.
 
 **Rail ETA Sign.** Lists every station on the line of the nearest station marker, by direction, with the travel time by train. The arrows show which way the track runs as seen from the front of the sign. A station that can be reached both ways, on a loop for example, is listed only in the direction that gets there first. When the list is too long for the sign it turns its page every few seconds. The 1x2 sign shows three stations per direction at a time, the 2x4 sign seven, and larger signs more. At a station with several lines a sign shows the line of the closest track, so put each sign at its platform. Use picks another line by hand. See [Travel times](#travel-times).
 
@@ -113,10 +116,21 @@ A Rail Map sends an imaginary train along the real track, both ways from every s
 | Default color for undefined rail lines | #404040 | Hex color |
 | Station search radius | 20 | How far, in metres, maps and signs look for station and line markers, and how close a line must come to a station to stop there (1 to 60) |
 | Minor station icon, Major station icon, Train icon | empty | Path to your own image |
+| System logo for light signs, System logo for dark signs | empty | Path to your own [logo](#system-logo). On a server, the server's setting counts |
 
 **Icons:** PNG, square, transparent background, 128 x 128 pixels (64 to 256 works). Keep shapes bold: on the map they are shown at about 20 to 28 pixels. The path can be a full path or relative to `BepInEx/config`. The built-in icons are in the `icons` folder as a starting point.
 
-**Rail lines:** in the game, open the settings window of [Configuration Manager](https://thunderstore.io/c/valheim/p/shudnal/ConfigurationManager/) and look under Rail lines. Each line has a name and a hex color. **Add line** adds one, **Up** changes the order in which a line marker cycles through them.
+### System logo
+
+Station plaques, pillars, ETA signs and Rail Maps show the logo of your rail system. There is one image for white signs and one for black signs. Rail Maps with the world map use the one for black signs. The built-in ones are `logo_light.png` and `logo_dark.png` in the `icons` folder.
+
+- PNG or JPG, up to 1 MB. 256 pixels tall is enough. It does not have to be square, but wide logos are shown smaller.
+- If you set only one of the two, it is used on all signs.
+- **On a server**, put the images on the server and set their paths in the server's settings file. Players get them when they join and need no files of their own. After a change, use a Rail Map: the server then reads its settings again and sends the new logo to everyone.
+
+### Rail lines
+
+In the game, open the settings window of [Configuration Manager](https://thunderstore.io/c/valheim/p/shudnal/ConfigurationManager/) and look under Rail lines. Each line has a name and a hex color. **Add line** adds one, **Up** changes the order in which a line marker cycles through them.
 
 Without that window, edit the `Lines` entry in the settings file, with a semicolon between lines:
 

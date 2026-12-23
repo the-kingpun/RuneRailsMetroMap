@@ -20,6 +20,7 @@ namespace RuneRailsMetroMap
         private TerrainLayer _terrain;
         private MapView _map;
         private Text _name, _time;
+        private LogoImage _logo;
         private Projection _projection;
         private Rect _area;
         private int _fitted = -1;
@@ -39,6 +40,7 @@ namespace RuneRailsMetroMap
             Vector2 safe = SafeSize;
             _name = OutlinedText("Station", TextAnchor.MiddleLeft, 50);
             _time = OutlinedText("Time", TextAnchor.MiddleRight, 40);
+            _logo = HeaderLogo(HeaderHeight);
             float down = HeaderHeight + HeaderGap;
             _area = new Rect(-safe.x / 2f, -safe.y / 2f, safe.x, safe.y - down);
 
@@ -107,6 +109,8 @@ namespace RuneRailsMetroMap
 
             Color ink = _world ? WorldUi.Tint(Color.white, light) : Color.black;
             _name.color = _time.color = ink;
+            if (_logo.Refresh(_world)) PlaceHeader(_logo, _name, HeaderHeight);
+            _logo.Draw(light);
             ShowTime(_time);
             DrawHere(light);
         }
