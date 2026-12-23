@@ -29,10 +29,10 @@ namespace RuneRailsMetroMap
         private const float Raised = 0.012f;
 
         /// <summary>
-        /// Thickness of maps and signs: about a seventh of a wood pole. The game bends its own building pieces a little,
-        /// so a frame around the board is never quite straight.
+        /// Thickness of maps and signs: enough to overlap small trim, and little enough to stay inside a frame of poles.
+        /// The game bends its own building pieces a little, so such a frame is never quite straight.
         /// </summary>
-        public static float BoardDepth { get; private set; } = 0.045f;
+        public static float BoardDepth => 0.08f;
         /// <summary>Space along the edge of maps and plaques that a frame of poles or beams may cover.</summary>
         public static float FrameMargin { get; private set; } = 0.3f;
 
@@ -250,9 +250,8 @@ namespace RuneRailsMetroMap
             }
             // Outside this range the model is not what it was when this was written.
             if (width < 0.15f || width > 0.6f) width = 0.3f;
-            BoardDepth = width * 0.15f;
             FrameMargin = Mathf.Max(0.25f, width / 2f + 0.1f);
-            Plugin.Log.LogInfo($"Wood pole {width:0.00} m, boards {BoardDepth:0.000} m, frame margin {FrameMargin:0.00} m.");
+            Plugin.Log.LogInfo($"Wood pole {width:0.00} m, frame margin {FrameMargin:0.00} m.");
         }
 
         private static void Collider(GameObject prefab, Vector3 center, Vector3 size)

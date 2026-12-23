@@ -226,7 +226,15 @@ static class Program
         b = new RailMapBuilder();
         Track(b, P(0, 0), P(40, 0)); Track(b, P(40, 0), P(40, 40)); Track(b, P(40, 40), P(0, 40)); Track(b, P(0, 40), P(0, 0));
         m = b.Build(Presets(), new[] { M("Green", 0, 20, LineDirection.Both, 0, 1) }, new[] { S("One", 20, 0), S("Two", 40, 21), S("Three", 21, 40) }).Map;
-        Check(Names(m, To(m, "One", 1, 0)) == "Two,Three" && Names(m, To(m, "One", -1, 0)) == "Three,Two", "a loop leads to every station both ways");
+        Check(Names(m, To(m, "One", 1, 0)) == "Two" && Names(m, To(m, "One", -1, 0)) == "Three", "on a loop each station is listed only the quicker way");
+
+        // A line that ends in a loop where trains turn around, with a station on the way, one behind it and one on the loop.
+        b = new RailMapBuilder();
+        Track(b, P(0, 0), P(200, 0)); Track(b, P(200, 0), P(240, 30)); Track(b, P(240, 30), P(290, 0));
+        Track(b, P(290, 0), P(240, -30)); Track(b, P(240, -30), P(200, 0));
+        m = b.Build(Presets(), new[] { M("Red", 10, 0) }, new[] { S("West", 0, 0), S("Mid", 100, 0), S("Loop", 240, 30) }).Map;
+        Check(Names(m, To(m, "Mid", 1, 0)) == "Loop" && Names(m, To(m, "Mid", -1, 0)) == "West", "a turning loop does not list the stations behind the train");
+        Check(m.Stations[2].Departures.Count == 1 && Names(m, To(m, "Loop", -0.8f, -0.6f)) == "Mid,West", "a station on a turning loop has one way back");
 
         // A large station: red with two tracks beside each other, blue crossing above, green too far away.
         b = new RailMapBuilder();

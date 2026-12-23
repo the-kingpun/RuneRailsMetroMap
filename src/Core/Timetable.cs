@@ -15,6 +15,12 @@ namespace RuneRailsMetroMap.Core
         /// </summary>
         public float StationReach = 20f;
 
+        /// <summary>
+        /// Two ways to a station that differ less than this, in seconds, take the same time. All such stations go in the
+        /// same direction's list.
+        /// </summary>
+        private const float SameTime = 1f;
+
         /// <summary>A place on one line's track that counts as being at a station.</summary>
         private struct Spot
         {
@@ -63,34 +69,48 @@ namespace RuneRailsMetroMap.Core
 
             for (int i = 0; i < stations.Count; i++)
             foreach (var line in spots[i].GroupBy(s => s.Color).OrderBy(g => g.Key))
-            foreach (bool ahead in new[] { true, false })
             {
-                // The nearest track of the line decides what "ahead" is. Tracks beside it run about the same way.
-                Spot first = line.First();
-                P3 forward = _sections[first.Section].Direction(first.Along);
-                var starts = new List<Arrival>();
-                P3? heading = null;
-                foreach (Spot spot in line)
-                foreach (End way in WaysFrom(spot))
-                {
-                    Section s = _sections[way.Section];
-                    P3 leaving = spot.Node >= 0 ? Unit(s.Leaving(way.Start)) : s.Direction(spot.Along);
-                    if (spot.Node < 0 && !way.Start) leaving = new P3(-leaving.X, -leaving.Y, -leaving.Z);
-                    if (Dot(leaving, forward) >= 0f != ahead) continue;
-                    heading = heading ?? leaving;
-                    float from = spot.Node >= 0 ? 0f : way.Start ? spot.Along : s.Length - spot.Along;
-                    starts.Add(new Arrival { Ride = Physics.Start(), Enter = way, From = from });
-                }
-                if (starts.Count == 0) continue;
-                Dictionary<int, float> times = Travel(starts, line.Key);
-                times.Remove(i);
-                if (times.Count == 0) continue;
-                stations[i].Departures.Add(new Departure
-                {
-                    Preset = line.Key, Heading = heading.Value,
-                    Stops = times.OrderBy(t => t.Value).Select(t => new Stop { Station = t.Key, Seconds = t.Value }).ToList()
-                });
+                Dictionary<int, float> ahead = TimesFrom(line, true, out P3 aheadHeading), back = TimesFrom(line, false, out P3 backHeading);
+                ahead.Remove(i);
+                back.Remove(i);
+                // Around a loop, a train gets to the same station both ways. Only the quicker way counts.
+                foreach (int station in ahead.Keys.Intersect(back.Keys).ToList())
+                    (ahead[station] <= back[station] + SameTime ? back : ahead).Remove(station);
+                AddDeparture(stations[i], line.Key, aheadHeading, ahead);
+                AddDeparture(stations[i], line.Key, backHeading, back);
             }
+        }
+
+        /// <summary>The travel times from a station on one line, for trains that leave it in one of the two directions.</summary>
+        private Dictionary<int, float> TimesFrom(IGrouping<int, Spot> line, bool ahead, out P3 heading)
+        {
+            // The nearest track of the line decides what "ahead" is. Tracks beside it run about the same way.
+            Spot first = line.First();
+            P3 forward = _sections[first.Section].Direction(first.Along);
+            var starts = new List<Arrival>();
+            heading = default;
+            foreach (Spot spot in line)
+            foreach (End way in WaysFrom(spot))
+            {
+                Section s = _sections[way.Section];
+                P3 leaving = spot.Node >= 0 ? Unit(s.Leaving(way.Start)) : s.Direction(spot.Along);
+                if (spot.Node < 0 && !way.Start) leaving = new P3(-leaving.X, -leaving.Y, -leaving.Z);
+                if (Dot(leaving, forward) >= 0f != ahead) continue;
+                if (starts.Count == 0) heading = leaving;
+                float from = spot.Node >= 0 ? 0f : way.Start ? spot.Along : s.Length - spot.Along;
+                starts.Add(new Arrival { Ride = Physics.Start(), Enter = way, From = from });
+            }
+            return Travel(starts, line.Key);
+        }
+
+        private static void AddDeparture(MapStation station, int line, P3 heading, Dictionary<int, float> times)
+        {
+            if (times.Count == 0) return;
+            station.Departures.Add(new Departure
+            {
+                Preset = line, Heading = heading,
+                Stops = times.OrderBy(t => t.Value).Select(t => new Stop { Station = t.Key, Seconds = t.Value }).ToList()
+            });
         }
 
         /// <summary>
