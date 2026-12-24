@@ -9,7 +9,7 @@ namespace RuneRailsMetroMap
 {
     /// <summary>
     /// A stripe around a train cart in the color of the line it is on, or one band for each line where several share the track,
-    /// and the system logo in the middle of both sides. Every player's game paints its own, from the map.
+    /// and the system logo in the middle of both sides. The stripe can also give light. Every player's game paints its own, from the map.
     /// </summary>
     public sealed class CartStripe : MonoBehaviour
     {
@@ -24,12 +24,20 @@ namespace RuneRailsMetroMap
         /// <summary>The logo is higher than the stripe, and stays between the wheel guards and the top of the side. Wide ones get longer.</summary>
         private const float LogoHeight = 0.28f, LogoLength = 0.84f, LogoLift = 0.005f, LogoUnits = 500f, LogoDistance = 100f;
 
+        /// <summary>Lights of the stripe at full strength: how bright, how far they reach, and where they fade out, in metres.</summary>
+        private const float GlowLight = 2f, GlowReach = 5f, GlowNear = 35f, GlowFar = 50f;
+        /// <summary>How bright the stripe itself is at full strength.</summary>
+        private const float GlowPaint = 1.8f;
+
         /// <summary>The bands and the paint are the same for all carts. A band goes by how many there are and its number.</summary>
         private static readonly Dictionary<Vector2Int, Mesh> Meshes = new Dictionary<Vector2Int, Mesh>();
         private static readonly Dictionary<int, Material> Paints = new Dictionary<int, Material>();
+        /// <summary>The strength of the light that the paints show now, from 0 to 1.</summary>
+        private static float _painted;
 
         private ZNetView _view;
         private readonly List<MeshRenderer> _bands = new List<MeshRenderer>();
+        private readonly List<Light> _lights = new List<Light>();
         private readonly LogoImage[] _logos = new LogoImage[2];
         private GameObject _sides;
         private Vector3 _lookedAt;
@@ -65,6 +73,7 @@ namespace RuneRailsMetroMap
                 Material paint = PaintOf(presets[_lines[i]].Color);
                 if (_bands[i].sharedMaterial != paint) _bands[i].sharedMaterial = paint;
             }
+            Shine(count, presets);
         }
 
         private void ShowLogo(bool show)
@@ -98,11 +107,58 @@ namespace RuneRailsMetroMap
             }
         }
 
+        /// <summary>
+        /// One light for every color, in a row inside the cart. They cast no shadows, so they light what is around the cart.
+        /// Together they are as bright as a single one.
+        /// </summary>
+        private void Shine(int count, List<LinePreset> presets)
+        {
+            float strength = 0f;
+            Camera camera = Utils.GetMainCamera();
+            if (count > 0 && camera != null && Settings.StripeLight.Value > 0)
+                strength = Settings.StripeLight.Value / 100f * Mathf.InverseLerp(GlowFar, GlowNear, Vector3.Distance(camera.transform.position, transform.position));
+            int needed = strength > 0f ? count : 0;
+            while (_lights.Count > needed)
+            {
+                Destroy(_lights[_lights.Count - 1].gameObject);
+                _lights.RemoveAt(_lights.Count - 1);
+            }
+            while (_lights.Count < needed)
+            {
+                var light = new GameObject("rrmm_stripe_light").AddComponent<Light>();
+                light.transform.SetParent(transform, false);
+                light.type = LightType.Point;
+                light.range = GlowReach;
+                light.shadows = LightShadows.None;
+                _lights.Add(light);
+            }
+            for (int i = 0; i < needed; i++)
+            {
+                _lights[i].transform.localPosition = new Vector3(0f, (Bottom + Top) / 2f, SideLength * (0.5f - (i + 0.5f) / needed));
+                _lights[i].color = Settings.ToColor(presets[_lines[i]].Color);
+                _lights[i].intensity = GlowLight * strength / needed;
+            }
+        }
+
         private static Material PaintOf(int color)
         {
-            if (!Paints.TryGetValue(color, out Material paint) || paint == null)
-                Paints[color] = paint = new Material(MapPieces.Paint) { mainTexture = Icons.Solid(Settings.ToColor(color)) };
+            float glow = Settings.StripeLight.Value / 100f;
+            if (_painted != glow)
+            {
+                _painted = glow;
+                foreach (var p in Paints) if (p.Value != null) Glow(p.Value, p.Key);
+            }
+            if (Paints.TryGetValue(color, out Material paint) && paint != null) return paint;
+            Paints[color] = paint = new Material(MapPieces.Paint) { mainTexture = Icons.Solid(Settings.ToColor(color)) };
+            Glow(paint, color);
             return paint;
+        }
+
+        private static void Glow(Material paint, int color)
+        {
+            if (_painted > 0f) paint.EnableKeyword("_EMISSION");
+            else paint.DisableKeyword("_EMISSION");
+            paint.SetColor("_EmissionColor", Settings.ToColor(color).linear * (_painted * GlowPaint));
         }
 
         /// <summary>One band around the cart for every line. Together they are always as tall as a single one.</summary>

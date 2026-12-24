@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.9.5.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.9.6.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -114,6 +114,12 @@ Use the Cart Remote's secondary attack, or press Ctrl + Use on a Rail Map. It wo
 
 Every train cart has a stripe around it in the color of the line it is on, and changes it on the way. Where several lines share the track, it is split into horizontal bands, one for each line. The [system logo](#system-logo) is in the middle of the stripe on both sides. On track without a line, or before a Rail Map has been used, carts look as they always do.
 
+The stripes can also glow and light up the ground around the cart, each in its own color. Set how much with `Cart Stripes Emit Light`. Every cart then has a light for each of its lines, so lower it if long trains cost you frames.
+
+## Headlights
+
+Power carts have two headlights on the end that leads the train. They are on from 6 PM to 6 AM, by the clock on the signs, also while the train is parked. In a train with several power carts, only the one that drives, or drove last, has them on. A train with several power carts that has not been started since this was added stays dark until its next start.
+
 ## Travel times
 
 A Rail Map sends an imaginary train along the real track, both ways from every station, using the speed rules of Rune Rails: cruising speed, the bonus for long straight track, slopes, speed rails that boost or slow down, and the speed settings of the server. So a time can differ between the two directions.
@@ -139,7 +145,12 @@ A Rail Map sends an imaginary train along the real track, both ways from every s
 | Main Map Line Thickness | 100 | Percent, 50 to 300. Also for the corner map |
 | Map Object Line Thickness | 100 | Percent, 50 to 300 |
 | Line Color Stripe on Carts | true | Turns the stripes on carts on or off |
+| Cart Stripes Emit Light | 0 | 0 to 100. How much the stripes glow and light up what is around them. 0 is off |
 | System Logo on Carts | true | Turns the logo on the sides of carts on or off. It also works without the stripes |
+| Headlights | true | Turns the [headlights](#headlights) of power carts on or off |
+| Headlight Brightness | 50 | Percent, 0 to 100 |
+| Headlight Color | FFE6B3FF | Hex numbers for red, green, blue and alpha. Alpha does nothing |
+| Headlight Beam Size | 60 | How wide the beam is, in degrees (10 to 120) |
 | Departure Timer | 1 | Minutes that a train waits for someone to take a seat in [destination mode](#destination-mode). On a server, the server's setting counts |
 | Transfer Departure Timer | 5 | The same for the next train when you change lines. Also how long to look out for that train, and how long a train on a trip may stand still before the trip ends |
 | Build menu categories | empty | Categories that show these pieces, with commas in between, such as `Transport, Decor`. A new name becomes a new category. Empty means Misc |

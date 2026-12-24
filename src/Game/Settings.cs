@@ -21,7 +21,12 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<int> MainMapLineSize;
         public static ConfigEntry<int> BoardLineSize;
         public static ConfigEntry<bool> CartStripes;
+        public static ConfigEntry<int> StripeLight;
         public static ConfigEntry<bool> CartLogo;
+        public static ConfigEntry<bool> Headlights;
+        public static ConfigEntry<int> HeadlightBrightness;
+        public static ConfigEntry<Color> HeadlightColor;
+        public static ConfigEntry<int> HeadlightBeamSize;
         public static ConfigEntry<int> DepartureTimer;
         public static ConfigEntry<int> TransferTimer;
         public static ConfigEntry<string> BuildCategories;
@@ -66,10 +71,25 @@ namespace RuneRailsMetroMap
                 new ConfigDescription("Thickness of the rail lines on the main map and the corner map, in percent.", size));
             BoardLineSize = config.Bind("General", "Map Object Line Thickness", 100,
                 new ConfigDescription("Thickness of the rail lines on Rail Maps, in percent.", size));
-            CartStripes = config.Bind("General", "Line Color Stripe on Carts", true,
-                "Paints a stripe around every train cart in the color of the line it is on. Carts on track without a line stay as they are.");
-            CartLogo = config.Bind("General", "System Logo on Carts", true,
-                "Shows the system logo on both sides of every train cart, in the middle of the stripe. Carts on track without a line stay as they are.");
+            // The order keeps these three together. Settings with a lower number are farther down.
+            CartStripes = config.Bind("General", "Line Color Stripe on Carts", true, new ConfigDescription(
+                "Paints a stripe around every train cart in the color of the line it is on. Carts on track without a line stay as they are.",
+                null, new ConfigurationManagerAttributes { Order = -1 }));
+            StripeLight = config.Bind("General", "Cart Stripes Emit Light", 0, new ConfigDescription(
+                "How much the stripes on carts glow and light up what is around them, each in its own color. At 0 they give no light.",
+                new AcceptableValueRange<int>(0, 100), new ConfigurationManagerAttributes { Order = -2 }));
+            CartLogo = config.Bind("General", "System Logo on Carts", true, new ConfigDescription(
+                "Shows the system logo on both sides of every train cart, in the middle of the stripe. Carts on track without a line stay as they are.",
+                null, new ConfigurationManagerAttributes { Order = -3 }));
+            Headlights = config.Bind("Headlights", "Headlights", true, new ConfigDescription(
+                "Puts headlights on the front of power carts. They are on from 6 PM to 6 AM. In a train with several power carts, " +
+                "only the one that drives, or drove last, has them on.", null, new ConfigurationManagerAttributes { Order = 4 }));
+            HeadlightBrightness = config.Bind("Headlights", "Headlight Brightness", 50, new ConfigDescription(
+                "Brightness in percent.", new AcceptableValueRange<int>(0, 100), new ConfigurationManagerAttributes { Order = 3 }));
+            HeadlightColor = config.Bind("Headlights", "Headlight Color", new Color(1f, 0.9f, 0.7f), new ConfigDescription(
+                "Color of the light, as hex numbers for red, green, blue and alpha. Alpha does nothing.", null, new ConfigurationManagerAttributes { Order = 2 }));
+            HeadlightBeamSize = config.Bind("Headlights", "Headlight Beam Size", 60, new ConfigDescription(
+                "How wide the beam is, in degrees.", new AcceptableValueRange<int>(10, 120), new ConfigurationManagerAttributes { Order = 1 }));
             var minutes = new AcceptableValueRange<int>(1, 60);
             DepartureTimer = config.Bind("Destination mode", "Departure Timer", 1, new ConfigDescription(
                 "How many minutes a train waits for someone to take a seat after a station was chosen on a Rail Map. " +

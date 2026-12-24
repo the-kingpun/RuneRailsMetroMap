@@ -314,6 +314,7 @@ namespace RuneRailsMetroMap
             ClearOthers();
             Hold(false);
             ZDO zdo = Zdo;
+            Headlights.Started(zdo);
             RouteLeg leg = Leg;
             bool push = leg != null && leg.Push;
             if (zdo.GetBool(PushKey) != push) zdo.Set(PushKey, push);
@@ -595,6 +596,7 @@ namespace RuneRailsMetroMap
         private static void AddPilot(BCSTrainRuntime __instance)
         {
             if (TrainPilot.Of(__instance) == null) __instance.gameObject.AddComponent<TrainPilot>();
+            if (__instance.GetComponent<Headlights>() == null) __instance.gameObject.AddComponent<Headlights>();
         }
 
         [HarmonyPatch(typeof(BCSCartRailPlacementSnap), "TrySnap"), HarmonyPrefix]

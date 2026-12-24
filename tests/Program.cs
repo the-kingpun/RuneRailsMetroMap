@@ -316,6 +316,10 @@ static class Program
         Check(s.Places.All(p => p.Rail != "Y"), "never on a switch");
 
         Check(string.Join(" ", MaterialList.Parse(" FineWood:2, IronNails : 4 ;Silver, Bad:x,:3, Coal:0").Select(m => m.Key + m.Value)) == "FineWood2 IronNails4 Silver1", "materials from the settings");
+        KeyValuePair<string, long> Engine(string id, long started) => new KeyValuePair<string, long>(id, started);
+        Check(!HeadlightRules.IsNight(0.7499f) && HeadlightRules.IsNight(0.75f) && HeadlightRules.IsNight(0f) && HeadlightRules.IsNight(0.2499f) && !HeadlightRules.IsNight(0.25f), "headlights from 6 PM to 6 AM");
+        Check(HeadlightRules.Leader("a", new[] { Engine("a", 1), Engine("b", 2) }) == "a" && HeadlightRules.Leader("", new[] { Engine("a", 1), Engine("b", 2) }) == "b", "the engine that drives, or the last one that did");
+        Check(HeadlightRules.Leader("", new[] { Engine("a", 0) }) == "a" && HeadlightRules.Leader("", new[] { Engine("a", 0), Engine("b", 0) }) == null, "an engine that was never started");
         Check(MaterialList.Parse("").Count == 0 && MaterialList.Parse(null).Count == 0, "no materials");
         string players = AccessList.Format(new Dictionary<string, string> { { "Steam_123", "Bob; = the 2nd" }, { "Xbox_9", "" } });
         Check(players == "Steam_123 = Bob  the 2nd; Xbox_9" && AccessList.Contains(players, "123") && AccessList.Contains("123", "Steam_123") && AccessList.Contains(players, "Xbox_9") && !AccessList.Contains(players, "9") && !AccessList.Contains(players, ""), "players with full access");
