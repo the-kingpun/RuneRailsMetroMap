@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Added the link to the source code on GitHub. The mod itself is unchanged.
+
 ## 1.0.0
 
 First public release.
