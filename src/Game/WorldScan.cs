@@ -29,16 +29,16 @@ namespace RuneRailsMetroMap
             return result.Map;
         }
 
-        /// <summary>Finds the way for a train on the tracks as they are now.</summary>
+        /// <summary>Finds the way for the best of several trains on the tracks as they are now.</summary>
         /// <param name="x">Where the player's map shows the station.</param>
-        public static Trip Plan(List<LinePreset> presets, string station, float x, float z, List<TripStart> engines, out RailMap map)
+        public static Trip Plan(List<LinePreset> presets, string station, float x, float z, List<IList<TripStart>> trains, int changes, out RailMap map)
         {
             Stopwatch watch = Stopwatch.StartNew();
             RailMapBuilder builder = Read(presets, out BuildResult result, out _, out _);
             map = result.Map;
             int target = map.Stations.IndexOf(map.FindStation(x, z, station));
-            Trip trip = target >= 0 && engines.Count > 0 ? builder.Plan(engines, target, map.Stations) : new Trip();
-            Plugin.Log.LogInfo($"Trip to {station}: {trip.Status}, {watch.ElapsedMilliseconds} ms.");
+            Trip trip = target >= 0 ? builder.Choose(trains, target, map.Stations, changes) : new Trip();
+            Plugin.Log.LogInfo($"Trip to {station}: {trip.Status}, {trains.Count} trains, {watch.ElapsedMilliseconds} ms.");
             return trip;
         }
 

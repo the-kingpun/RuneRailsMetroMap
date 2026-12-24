@@ -23,6 +23,9 @@ namespace RuneRailsMetroMap.Core
         /// </summary>
         public int[] Presets = new int[0];
         public List<P3> Points;
+
+        /// <summary>The points, at a given height when they have none. Maps from before version 4 do not.</summary>
+        public IReadOnlyList<P3> Level(float y) => float.IsNaN(Points[0].Y) ? Points.ConvertAll(p => new P3(p.X, y, p.Z)) : Points;
     }
 
     public sealed class MapStation
@@ -118,8 +121,7 @@ namespace RuneRailsMetroMap.Core
             foreach (MapLine line in Lines)
             {
                 if (!line.Presets.Any(wanted.Contains) || line.Points.Count < 2) continue;
-                // Maps from before version 4 have no heights.
-                IReadOnlyList<P3> path = float.IsNaN(line.Points[0].Y) ? line.Points.ConvertAll(p => new P3(p.X, place.Y, p.Z)) : line.Points;
+                IReadOnlyList<P3> path = line.Level(place.Y);
                 float d = Geometry.ClosestOnPath(path, place, out _, out _);
                 if (d > reach) continue;
                 reach = d;
@@ -129,6 +131,24 @@ namespace RuneRailsMetroMap.Core
             int[] shared = nearest.Presets.Where(wanted.Contains).ToArray();
             foreach (int line in first) if (shared.Contains(line)) return line;
             return shared.Min();
+        }
+
+        /// <summary>The line of the track at a place, or -1 when there is no track or it has no line.</summary>
+        /// <param name="before">The line to stay with where several lines share the track.</param>
+        public int LineAt(P3 place, float reach, int before)
+        {
+            MapLine nearest = null;
+            foreach (MapLine line in Lines)
+            {
+                if (line.Points.Count < 2) continue;
+                IReadOnlyList<P3> path = line.Level(place.Y);
+                float d = Geometry.ClosestOnPath(path, place, out _, out _);
+                if (d > reach) continue;
+                reach = d;
+                nearest = line;
+            }
+            if (nearest == null || nearest.Presets.Length == 0) return -1;
+            return nearest.Presets.Contains(before) ? before : nearest.Presets[0];
         }
 
         /// <summary>A small made-up network, shown on a Rail Map while it is being placed.</summary>

@@ -68,6 +68,7 @@ namespace RuneRailsMetroMap
             rpc.Register<string>(RpcMessage, OnMessage);
             Trips.Register(rpc);
 
+            Trips.Reset();
             Trains.Clear();
             TrainTracker.Reset();
             RailGeometry.Clear();
@@ -117,6 +118,7 @@ namespace RuneRailsMetroMap
             if (_answerTimer > 0f && (_answerTimer -= dt) <= 0f)
                 ShowMessage("$rrmm_msg_noserver");
 
+            Trips.Update(dt);
             foreach (TrainPosition t in Trains)
                 t.Shown = Vector3.MoveTowards(t.Shown, t.Target, t.Speed * dt);
         }

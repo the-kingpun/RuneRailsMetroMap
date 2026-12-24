@@ -39,6 +39,8 @@ namespace RuneRailsMetroMap
 
         private static readonly List<string> Names = new List<string>();
         private static Material _wood;
+        /// <summary>For things that change their color, by their texture.</summary>
+        public static Material Paint { get; private set; }
         private static readonly Dictionary<Material, Texture> Materials = new Dictionary<Material, Texture>();
 
         public static void Register()
@@ -57,6 +59,7 @@ namespace RuneRailsMetroMap
             MeasurePole();
 
             GameObject line = Clone(LineMarkerName, "wood_pole");
+            Paint = Plain(0.5f, 0.5f, 0.5f);
             BuildLineMarker(line);
             line.AddComponent<LineMarker>();
             Add(line, "line", "piece_line.png", true, Need("FineWood", 2), Need("BronzeNails", 2));
@@ -435,7 +438,9 @@ namespace RuneRailsMetroMap
                 { "rrmm_trip_go", "Send the train to this station" },
                 { "rrmm_trip_cancel", "Cancel the trip to this station" },
                 { "rrmm_trip_set", "Next stop:" },
-                { "rrmm_trip_board", "Take a seat within a minute and the train leaves" },
+                { "rrmm_trip_later", "Transfer there to the" },
+                { "rrmm_trip_board", "Take a seat on the" },
+                { "rrmm_trip_within", "to leave. It waits for" },
                 { "rrmm_trip_cancelled", "Trip cancelled" },
                 { "rrmm_trip_arrived", "Arrived at" },
                 { "rrmm_trip_lost", "The train has left its route. Trip cancelled." },
@@ -445,11 +450,11 @@ namespace RuneRailsMetroMap
                 { "rrmm_trip_notrain", "No train with an engine nearby" },
                 { "rrmm_trip_here", "The train is already at this station" },
                 { "rrmm_trip_noroute", "No route currently possible" },
-                { "rrmm_trip_take", "Take train to" },
-                { "rrmm_trip_andchange", "and transfer to" },
-                { "rrmm_trip_change", "Transfer here to" },
+                { "rrmm_trip_change", "Transfer here to the" },
+                { "rrmm_trip_nochange", "None of its trains is standing here right now." },
+                { "rrmm_trip_later_none", "The trip has ended. No train came for the" },
                 { "rrmm_trip_line", "line" },
-                { "rrmm_trip_otherline", "the track without a line" },
+                { "rrmm_trip_otherline", "train without a line color" },
                 { "rrmm_map_update", "Update the rail map" },
                 { "rrmm_map_background", "White or world map background" },
                 { "rrmm_plaque_colors", "White or black background" },

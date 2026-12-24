@@ -132,7 +132,7 @@ static class Program
         t = Go(out _, "South", At("t24", -49, 0, 1));
         Check(Text(t.Route).StartsWith("pull Y=1 > s"), "the other branch");
         TrainRoute copy = TrainRoute.Parse(t.Route.ToString());
-        Check(Text(copy) == Text(t.Route) && copy.Station == "South" && Near(copy.Legs[0].Stop.X, t.Route.Legs[0].Stop.X) && TrainRoute.Parse("") == null && TrainRoute.Parse("1|a|b|c|d") == null, "a route survives saving");
+        Check(Text(copy) == Text(t.Route) && copy.Station == "South" && copy.Final == "South" && copy.Marker.X == 64 && copy.Reach == 5 && copy.Wait == 60 && Near(copy.Legs[0].Stop.X, t.Route.Legs[0].Stop.X) && TrainRoute.Parse("") == null && TrainRoute.Parse("1|a|b|c|d") == null && TrainRoute.Parse("2|a|b|c|d|e|f|g|h|i|j|k|l|m|n") == null, "a route survives saving");
 
         // In from one branch, out of the other.
         t = Go(out _, "South", At("n29", 62, 15.5f, -1, -0.25f));
@@ -165,12 +165,34 @@ static class Program
         string Move(Trip x, BuildResult r) => x.Status + (x.Station < 0 ? "" : " " + r.Map.Stations[x.Station].Name + " " + r.Map.Presets[x.Line].Name);
         t = Go(out BuildResult map, "Hill", At("t2", -5, 0, 1), 60, 0, colors, blue, more);
         Check(Move(t, map) == "Transfer Cross Blue", "another line: where to change, and to which line");
+        Check(t.Changes == 1 && t.Route.Station == "Cross" && t.Route.Final == "Hill" && t.Route.Changes == 1 && t.Route.Legs[0].Stop.X < -37 && t.Route.Legs[0].Stop.X > -43 && t.OwnLine == 0,
+            "the train goes to the station where the player changes");
         t = Go(out map, "End", At("t2", -5, 0, 1), 60, 0, colors, blue, more);
         Check(Move(t, map) == "Transfer Cross Blue", "with two changes, the first one");
+        Check(t.Changes == 2 && t.Route.Station == "Cross" && t.Route.Final == "End", "the changes are counted");
         t = Go(out map, "Hill", At("t19", -39, 0, 1), 60, 0, colors, blue, more);
         Check(Move(t, map) == "TransferHere Cross Blue", "change here");
         t = Go(out map, "Moon", At("t2", -5, 0, 1), 60, 0, colors, blue, more);
         Check(t.Status == TripStatus.NoRoute, "no line goes there");
+
+        // Red and Blue meet at Cross. Trains of both stand there.
+        var hub = new RailMapBuilder { StationReach = 5 };
+        Named(hub, "t", P(0, 0), P(-60, 0)); Named(hub, "b", P(-40, 4), P(-40, 300)); Named(hub, "g", P(-44, 290), P(-200, 290));
+        var hubStations = new[] { S("Cross", -40, 2), S("Hill", -40, 200), S("Top", -42, 290), S("End", -150, 291), S("East", -10, 0) };
+        BuildResult hubMap = hub.Build(Presets(), new[] { M("Red", -20, 0), M("Blue", -40, 100, LineDirection.Both, 0, 1), M("Green", -100, 290) }, hubStations);
+        IList<TripStart> red = new[] { At("t19", -39, 0, 1) }, blueTrain = new[] { new TripStart { Rail = "b0", Position = P(-40, 5), Heading = P(0, 1), Behind = 1, Half = 1 } };
+        Trip Pick(int to, int most, params IList<TripStart>[] trains) => hub.Choose(trains, to, hubMap.Map.Stations, most);
+        t = Pick(1, 9, red, blueTrain);
+        Check(t.Status == TripStatus.Ok && t.Train == 1 && t.OwnLine == 3 && t.Changes == 0, "in a station with two lines, the train of the right line goes");
+        t = Pick(4, 9, blueTrain, red);
+        Check(t.Status == TripStatus.Ok && t.Train == 1, "also the other way round");
+        t = Pick(3, 9, red, blueTrain);
+        Check(t.Status == TripStatus.Transfer && t.Train == 1 && t.Route.Station == "Top" && t.Changes == 1, "the train with the fewest changes goes");
+        Check(Pick(3, 0, red, blueTrain).Route == null && Pick(3, 1, red, blueTrain).Route != null, "no more changes than were left");
+        t = Pick(1, 9, red);
+        Check(t.Status == TripStatus.TransferHere && t.Route == null && t.Line == 3, "the right train is not here");
+        Check(Pick(0, 9, red, blueTrain).Status == TripStatus.AlreadyThere && Pick(1, 9).Status == TripStatus.NoRoute, "already there, and no trains at all");
+        Check(hubMap.Map.LineAt(P(-30, 0.5f), 2.5f, -1) == 0 && hubMap.Map.LineAt(P(-40, 50, 1), 2.5f, 0) == 3 && hubMap.Map.LineAt(P(-30, 20), 2.5f, 0) == -1, "the line under a cart");
 
         // A long way round is better than reversing only when it is not too long.
         var big = new RailMapBuilder();

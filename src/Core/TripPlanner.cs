@@ -37,9 +37,14 @@ namespace RuneRailsMetroMap.Core
     public sealed class Trip
     {
         public TripStatus Status = TripStatus.NoRoute;
+        /// <summary>To the station, or to the one where the player has to change trains.</summary>
         public TrainRoute Route;
-        /// <summary>Which of the engines has to drive.</summary>
-        public int Engine;
+        /// <summary>Which of the trains goes, and which of its engines has to drive.</summary>
+        public int Train, Engine;
+        /// <summary>The line that the train drives on, or -1 for track without a line.</summary>
+        public int OwnLine = -1;
+        /// <summary>How often the player has to change trains.</summary>
+        public int Changes;
         /// <summary>Where to change trains, as an index into the map's stations.</summary>
         public int Station = -1;
         /// <summary>The line to change to, or -1 for track without a line.</summary>
@@ -47,7 +52,8 @@ namespace RuneRailsMetroMap.Core
     }
 
     /// <summary>
-    /// Finds the way for a train that is sent to a station. It stays on its line. Where the way on needs it, the train
+    /// Finds the way for a train that is sent to a station. It stays on its line, and goes to a station where the player can
+    /// change trains when the way leads over another line. Where the way on needs it, the train
     /// runs past a switch, stops, and goes back over the other branch.
     /// </summary>
     public sealed partial class RailMapBuilder
@@ -100,7 +106,29 @@ namespace RuneRailsMetroMap.Core
 
         private sealed class Reached { public Visit Visit; public float Along, Cost; public int Engine; }
 
-        /// <summary>Call after <see cref="Build"/>.</summary>
+        /// <summary>
+        /// Picks the train that brings the player to a station with the fewest changes. Call after <see cref="Build"/>.
+        /// </summary>
+        /// <param name="trains">The engines of every train that could go. Of trains that are equally good, the first is taken.</param>
+        /// <param name="most">The most changes that are allowed.</param>
+        public Trip Choose(IList<IList<TripStart>> trains, int station, List<MapStation> stations, int most = int.MaxValue)
+        {
+            Trip best = null, other = null;
+            for (int i = 0; i < trains.Count; i++)
+            {
+                Trip trip = Plan(trains[i], station, stations);
+                trip.Train = i;
+                if (trip.Status == TripStatus.AlreadyThere && i == 0) return trip;
+                if (trip.Route == null)
+                {
+                    // To know which train is missing says more than that there is no way.
+                    if (other == null || other.Status == TripStatus.NoRoute || trip.Status == TripStatus.TransferHere && other.Status != TripStatus.TransferHere) other = trip;
+                }
+                else if (trip.Changes <= most && (best == null || trip.Changes < best.Changes)) best = trip;
+            }
+            return best ?? other ?? new Trip();
+        }
+
         /// <param name="engines">The engines that can drive the train, one or two.</param>
         /// <param name="station">Index into the stations of the map.</param>
         public Trip Plan(IList<TripStart> engines, int station, List<MapStation> stations)
@@ -115,6 +143,7 @@ namespace RuneRailsMetroMap.Core
             if (lines.Count == 0) lines.Add(-1);
             var reached = new Dictionary<int, Reached>[lines.Count];
             Reached best = null;
+            int bestLine = -1;
             for (int l = 0; l < lines.Count; l++)
             {
                 reached[l] = new Dictionary<int, Reached>();
@@ -126,15 +155,15 @@ namespace RuneRailsMetroMap.Core
                 }
                 for (int e = 0; e < starts.Length; e++)
                     if (starts[e] != null) Explore(starts[e], engines[e], e, lines[l], goals, reached[l]);
-                if (reached[l].TryGetValue(station, out Reached r) && (best == null || r.Cost < best.Cost)) best = r;
+                if (reached[l].TryGetValue(station, out Reached r) && (best == null || r.Cost < best.Cost))
+                {
+                    best = r;
+                    bestLine = lines[l];
+                }
             }
             if (best != null)
             {
-                trip.Status = TripStatus.Ok;
-                trip.Engine = best.Engine;
-                trip.Route = RouteOf(best, engines[best.Engine]);
-                trip.Route.Station = stations[station].Name;
-                trip.Route.Position = stations[station].Position;
+                Send(trip, best, bestLine, engines, station, station, stations);
                 return trip;
             }
 
@@ -146,27 +175,57 @@ namespace RuneRailsMetroMap.Core
                 engines.Any(e => P3.Distance(e.Position, _stationMarkers[i]) <= StationReach) && _spots[i].Exists(s => lines.Contains(s.Color))));
             firsts.AddRange(here.Select(i => new KeyValuePair<int, float>(i, float.MinValue)));
             FindTransfer(trip, firsts.OrderBy(f => f.Value).Select(f => f.Key).Distinct().ToList(), lines, station);
-            if (trip.Status == TripStatus.Transfer && here.Contains(trip.Station)) trip.Status = TripStatus.TransferHere;
+            if (trip.Status != TripStatus.Transfer) return trip;
+            if (here.Contains(trip.Station))
+            {
+                trip.Status = TripStatus.TransferHere;
+                return trip;
+            }
+            for (int l = 0; l < lines.Count; l++)
+                if (reached[l].TryGetValue(trip.Station, out Reached r) && (best == null || r.Cost < best.Cost))
+                {
+                    best = r;
+                    bestLine = lines[l];
+                }
+            Send(trip, best, bestLine, engines, trip.Station, station, stations);
+            trip.Status = TripStatus.Transfer;
             return trip;
         }
+
+        private void Send(Trip trip, Reached goal, int line, IList<TripStart> engines, int station, int final, List<MapStation> stations)
+        {
+            trip.Status = TripStatus.Ok;
+            trip.Engine = goal.Engine;
+            trip.OwnLine = line;
+            trip.Route = RouteOf(goal, engines[goal.Engine]);
+            trip.Route.Station = stations[station].Name;
+            trip.Route.Marker = _stationMarkers[station];
+            trip.Route.Reach = StationReach;
+            trip.Route.Final = stations[final].Name;
+            trip.Route.FinalPosition = stations[final].Position;
+            trip.Route.Changes = trip.Changes;
+        }
+
+        private Dictionary<long, int> _networks;
 
         /// <summary>Fewest changes first, and of those the one at the nearest station.</summary>
         private void FindTransfer(Trip trip, List<int> firsts, List<int> lines, int target)
         {
-            Dictionary<long, int> networks = Networks();
+            Dictionary<long, int> networks = _networks ?? (_networks = Networks());
             var seen = new HashSet<int>();
-            // A network is all connected track of one line. The other two numbers are the first change on the way there.
+            // A network is all connected track of one line. The next two numbers are the first change on the way there, and the
+            // last one counts the changes.
             var open = new Queue<int[]>();
-            void Enter(int station, int from, int line)
+            void Enter(int station, int from, int line, int changes)
             {
                 foreach (Spot s in _spots[station])
                 {
                     if (from < 0 && lines.Contains(s.Color)) continue;
                     int network = networks[Key(s.Section, s.Color)];
-                    if (seen.Add(network)) open.Enqueue(new[] { network, from < 0 ? station : from, from < 0 ? s.Color : line });
+                    if (seen.Add(network)) open.Enqueue(new[] { network, from < 0 ? station : from, from < 0 ? s.Color : line, changes });
                 }
             }
-            foreach (int station in firsts) Enter(station, -1, -1);
+            foreach (int station in firsts) Enter(station, -1, -1, 1);
             while (open.Count > 0)
             {
                 int[] at = open.Dequeue();
@@ -178,9 +237,10 @@ namespace RuneRailsMetroMap.Core
                         trip.Status = TripStatus.Transfer;
                         trip.Station = at[1];
                         trip.Line = at[2];
+                        trip.Changes = at[3];
                         return;
                     }
-                    Enter(i, at[1], at[2]);
+                    Enter(i, at[1], at[2], at[3] + 1);
                 }
             }
         }

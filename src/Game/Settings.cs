@@ -20,6 +20,9 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<int> BoardIconSize;
         public static ConfigEntry<int> MainMapLineSize;
         public static ConfigEntry<int> BoardLineSize;
+        public static ConfigEntry<bool> CartStripes;
+        public static ConfigEntry<int> DepartureTimer;
+        public static ConfigEntry<int> TransferTimer;
         public static ConfigEntry<string> BuildCategories;
         public static ConfigEntry<string> DefaultLineColor;
         public static ConfigEntry<float> StationRadius;
@@ -62,6 +65,15 @@ namespace RuneRailsMetroMap
                 new ConfigDescription("Thickness of the rail lines on the main map and the corner map, in percent.", size));
             BoardLineSize = config.Bind("General", "Map Object Line Thickness", 100,
                 new ConfigDescription("Thickness of the rail lines on Rail Maps, in percent.", size));
+            CartStripes = config.Bind("General", "Line Color Stripe on Carts", true,
+                "Paints a stripe around every train cart in the color of the line it is on. Carts on track without a line stay as they are.");
+            var minutes = new AcceptableValueRange<int>(1, 60);
+            DepartureTimer = config.Bind("Destination mode", "Departure Timer", 1, new ConfigDescription(
+                "How many minutes a train waits for someone to take a seat after a station was chosen on a Rail Map. " +
+                "On a server, the server's setting counts.", minutes));
+            TransferTimer = config.Bind("Destination mode", "Transfer Departure Timer", 5, new ConfigDescription(
+                "The same for the next train of a trip, when passengers have to change to another line. " +
+                "On a server, the server's setting counts.", minutes));
             BuildCategories = config.Bind("General", "Build menu categories", "", new ConfigDescription(
                 "Categories of the build menu that show the pieces of this mod, with commas in between, as in " +
                 "Transport, Decor. A name that is not in the menu yet becomes a new category. Empty for Misc."));

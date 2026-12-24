@@ -15,7 +15,7 @@ namespace RuneRailsMetroMap
     {
         public const string Guid = "runerails.metromap";
         public const string Name = "Rune Rails Metro Map";
-        public const string Version = "0.7.0";
+        public const string Version = "0.8.0";
         public const string RuneRailsGuid = "balrond.astafaraios.BalrondRuneRails";
 
         public static ManualLogSource Log;
@@ -35,10 +35,20 @@ namespace RuneRailsMetroMap
 
         /// <summary>
         /// These patches reach deep into Rune Rails. An update of it may break them, and then only sending trains to a
-        /// station is lost.
+        /// station, or the stripes on carts, are lost.
         /// </summary>
         private void PatchTrains()
         {
+            var carts = new Harmony(Guid + ".carts");
+            try
+            {
+                carts.PatchAll(typeof(CartPatches));
+            }
+            catch (Exception e)
+            {
+                carts.UnpatchSelf();
+                Log.LogWarning("The stripes on carts do not work with this version of Rune Rails. " + e.Message);
+            }
             var trains = new Harmony(Guid + ".trains");
             try
             {
