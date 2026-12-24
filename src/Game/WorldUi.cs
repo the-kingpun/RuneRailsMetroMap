@@ -11,12 +11,12 @@ namespace RuneRailsMetroMap
         {
             var canvas = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer }.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
-            // Draws letters at twice the size they need, so they stay sharp close up.
-            canvas.gameObject.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = 2f;
+            canvas.gameObject.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = FarView.Sharpest;
             var rect = (RectTransform)canvas.transform;
             rect.SetParent(parent, false);
             rect.sizeDelta = size;
             rect.localScale = Vector3.one / unitsPerMetre;
+            canvas.gameObject.AddComponent<FarView>().UnitsPerMetre = unitsPerMetre;
             return rect;
         }
 
@@ -47,6 +47,17 @@ namespace RuneRailsMetroMap
             text.resizeTextMaxSize = largest;
         }
 
+        /// <summary>
+        /// The width of a text on one line, in canvas units. It is the same from every distance, while the preferred width
+        /// of the text changes a little with the size of the letters in <see cref="FarView"/>.
+        /// </summary>
+        public static float Width(Text text)
+        {
+            TextGenerationSettings settings = text.GetGenerationSettings(Vector2.zero);
+            settings.scaleFactor = Mathf.Max(FarView.Sharpest, text.pixelsPerUnit);
+            return text.cachedTextGeneratorForLayout.GetPreferredWidth(text.text, settings) / settings.scaleFactor;
+        }
+
         /// <summary>Position of the middle, measured from the middle of the parent.</summary>
         public static void Place(RectTransform rect, Vector2 center, Vector2 size)
         {
@@ -72,5 +83,62 @@ namespace RuneRailsMetroMap
         public static string SampleName => Localization.instance.Localize("$rrmm_sample_station");
 
         public static Color Tint(Color color, float light) => new Color(color.r * light, color.g * light, color.b * light, color.a);
+    }
+
+    /// <summary>
+    /// Keeps a canvas in the world from flickering when it is seen from far away. Letters have no smaller versions like
+    /// other textures do, so large ones sparkle where they cover only a few pixels. This draws them at about the size
+    /// they have on screen. It also moves the canvas a little away from the model behind it.
+    /// </summary>
+    internal sealed class FarView : MonoBehaviour
+    {
+        /// <summary>Font pixels per canvas unit. The most is twice what is needed, so letters stay sharp close up.</summary>
+        public const float Sharpest = 2f;
+        private const float Coarsest = 0.25f;
+        private const float LookInterval = 0.2f;
+        /// <summary>Extra gap in metres for every metre of distance beyond the first few.</summary>
+        private const float GapPerMetre = 0.001f, GapFrom = 10f, LargestGap = 0.05f;
+
+        public float UnitsPerMetre;
+
+        private Canvas _canvas;
+        private CanvasScaler _scaler;
+        private Vector3 _place;
+        private float _next;
+
+        private void Start()
+        {
+            _canvas = GetComponent<Canvas>();
+            _scaler = GetComponent<CanvasScaler>();
+            _place = transform.localPosition;
+        }
+
+        private void LateUpdate()
+        {
+            if (Time.time < _next) return;
+            Camera camera = Utils.GetMainCamera();
+            if (camera == null) return;
+            _next = Time.time + LookInterval;
+            float distance = Mathf.Max(0.1f, Vector3.Distance(camera.transform.position, transform.position));
+
+            // The front of a canvas is its -Z side.
+            float gap = Mathf.Clamp((distance - GapFrom) * GapPerMetre, 0f, LargestGap);
+            transform.localPosition = _place + transform.localRotation * Vector3.back * gap;
+
+            float pixelsPerMetre = camera.pixelHeight / (2f * distance * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f));
+            float now = _scaler.dynamicPixelsPerUnit, then = Sharpness(now, pixelsPerMetre / UnitsPerMetre);
+            if (then == now) return;
+            _scaler.dynamicPixelsPerUnit = then;
+            _canvas.scaleFactor = then;
+            foreach (Text text in GetComponentsInChildren<Text>()) text.SetAllDirty();
+        }
+
+        /// <summary>Goes in steps of two, and back at another distance than forth, so that it does not switch all the time.</summary>
+        private static float Sharpness(float now, float needed)
+        {
+            while (now < Sharpest && now < needed) now *= 2f;
+            while (now > Coarsest && now * 0.45f > needed) now /= 2f;
+            return now;
+        }
     }
 }

@@ -224,13 +224,28 @@ namespace RuneRailsMetroMap
 
         public static Sprite BuiltIn(string name) => ToSprite(Read(name));
 
-        /// <summary>A small repeating texture for models, kept blocky like the game's own.</summary>
+        /// <summary>
+        /// A small repeating texture for models. It looks blocky close up, like the game's own. Every pixel becomes a block
+        /// of pixels, because a texture that is blocky by its filter flickers from far away.
+        /// </summary>
         public static Texture2D Surface(string name)
         {
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-            AssetUtils.LoadImage(texture, Read(name));
-            texture.wrapMode = TextureWrapMode.Repeat;
-            texture.filterMode = FilterMode.Point;
+            const int block = 8;
+            var small = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            AssetUtils.LoadImage(small, Read(name));
+            Color32[] from = small.GetPixels32();
+            int width = small.width, wide = width * block, tall = small.height * block;
+            UnityEngine.Object.Destroy(small);
+            var pixels = new Color32[wide * tall];
+            for (int y = 0; y < tall; y++)
+            for (int x = 0; x < wide; x++)
+                pixels[y * wide + x] = from[y / block * width + x / block];
+            var texture = new Texture2D(wide, tall, TextureFormat.RGBA32, true)
+            {
+                wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(true);
             return texture;
         }
 
@@ -264,6 +279,7 @@ namespace RuneRailsMetroMap
             if (!AssetUtils.LoadImage(texture, png)) return null;
             texture.wrapMode = TextureWrapMode.Clamp;
             texture.filterMode = FilterMode.Trilinear;
+            texture.anisoLevel = 8;
             return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
         }
     }

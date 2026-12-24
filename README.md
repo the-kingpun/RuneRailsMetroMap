@@ -1,3 +1,5 @@
+![Rune Rails Metro Map](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/banner.jpg)
+
 # Rune Rails Metro Map
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
@@ -7,6 +9,8 @@ A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Bal
 - **Destination mode:** choose a station on a Rail Map and a train takes you there without stops, also with changes between lines
 - **Cart Remote:** stop the trains around you, or summon the nearest one
 - **Carts:** stripes in the color of their line, your own logo, headlights and tail lights
+
+![The rail network on the world map](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/world-map.jpg)
 
 ## Install
 
@@ -25,6 +29,18 @@ What each piece costs, and who may build it, is up to the [server](#server-rules
 | **Rail Station Name Plaque** 0.5x2, 1x4, 2x8 and 4x16 m | White or black background | |
 | **Rail Station Pillar** 0.5x4 m | White or black background | |
 | **Rail ETA Sign** 1x2, 2x4, 3x6 and 4x8 m | Next line, at a station with several lines | White or black background |
+
+| Rail Line Marker | Rail Station Marker | Rail Ignore Track |
+| :---: | :---: | :---: |
+| ![A line marker beside the track](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/line-marker.jpg) | ![A station marker with a station name](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/station-marker.jpg) | ![An ignore marker beside the track](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/ignore-marker.jpg) |
+
+| Rail Map | Rail Station Name Plaque |
+| :---: | :---: |
+| ![A Rail Map board](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/rail-map.jpg) | ![A name plaque](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/name-plaque.jpg) |
+
+| Rail Station Pillar | Rail ETA Sign |
+| :---: | :---: |
+| ![A station pillar](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/station-pillar.jpg) | ![An ETA sign with travel times](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/eta-sign.jpg) |
 
 The markers snap to the end of a track piece. The pole stands 1.5 m to the side, with the sign parallel to the track. Rotate the piece to choose the side. While you place one, a red line shows the way from the snap point to the pole.
 
@@ -121,15 +137,21 @@ Use the Cart Remote's secondary attack, or press Ctrl + Use on a Rail Map. It wo
 
 ## Line colors on carts
 
+![A train with stripes in the color of its line](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/cart-stripes.jpg)
+
 Every train cart has a stripe around it in the color of the line it is on, and changes it on the way. Where several lines share the track, it is split into horizontal bands, one for each line. The [system logo](#system-logo) is in the middle of the stripe on both sides. On track without a line, or before a Rail Map has been used, carts look as they always do.
 
 The stripes can also glow and light up the ground around the cart, each in its own color. Set how much with `Cart Stripes Emit Light`. Every cart then has a light for each of its lines, so lower it if long trains cost you frames.
 
 ## Headlights
 
+![Headlights of a power cart at night](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/headlights.jpg)
+
 Power carts have two headlights on the end that leads the train. They are on from 6 PM to 6 AM, by the clock on the signs, also while the train is parked. In a train with several power carts, only the one that drives, or drove last, has them on.
 
 **Tail lights.** While the headlights are on, the power cart at the other end of the train shows red lights instead. They get brighter while the train stands. Headlight Brightness counts for them too.
+
+![Red tail lights at the end of a train](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/tail-lights.jpg)
 
 A train with several power carts shows neither until it has been started once with this mod installed.
 

@@ -147,7 +147,7 @@ namespace RuneRailsMetroMap
         }
 
         // A little more than the letters, for the outline and rounding.
-        private static float LabelWidth(StationView s) => s.Label.preferredWidth + s.Label.fontSize * 0.4f;
+        private static float LabelWidth(StationView s) => WorldUi.Width(s.Label) + s.Label.fontSize * 0.4f;
         private static float LabelHeight(StationView s) => s.Label.fontSize * 1.3f;
 
         private Box? Area => _style.LabelArea is Rect r ? new Box(r.xMin, r.yMin, r.xMax, r.yMax) : (Box?)null;
@@ -341,8 +341,8 @@ namespace RuneRailsMetroMap
             label.verticalOverflow = VerticalWrapMode.Overflow;
             label.color = _style.LabelColor;
             label.text = text;
-            if (_style.MaxLabelWidth > 0f && label.preferredWidth > _style.MaxLabelWidth)
-                label.fontSize = Mathf.Max(8, Mathf.FloorToInt(size * _style.MaxLabelWidth / label.preferredWidth));
+            if (_style.MaxLabelWidth > 0f && WorldUi.Width(label) > _style.MaxLabelWidth)
+                label.fontSize = Mathf.Max(8, Mathf.FloorToInt(size * _style.MaxLabelWidth / WorldUi.Width(label)));
             var outline = label.gameObject.AddComponent<Outline>();
             outline.effectColor = _style.LabelOutline;
             outline.effectDistance = new Vector2(1f, -1f) * (font / 16f);

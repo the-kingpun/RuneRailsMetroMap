@@ -85,7 +85,7 @@ namespace RuneRailsMetroMap
             }
             Text dots = _columns[0].Rows[0].Dots;
             dots.text = new string('.', 20);
-            _dotWidth = Mathf.Max(1f, dots.preferredWidth / 20f);
+            _dotWidth = Mathf.Max(1f, WorldUi.Width(dots) / 20f);
         }
 
         private Image Symbol(string name, Sprite sprite, float size)
@@ -223,19 +223,19 @@ namespace RuneRailsMetroMap
             row.Time.gameObject.SetActive(used);
             if (!used) return;
             row.Time.text = entry.Time;
-            float time = row.Time.preferredWidth, room = width - time - _dotWidth * 5f;
+            float time = WorldUi.Width(row.Time), room = width - time - _dotWidth * 5f;
             row.Name.fontSize = NameSize;
             row.Name.text = entry.Name;
-            float name = row.Name.preferredWidth;
+            float name = WorldUi.Width(row.Name);
             if (name > room)
             {
                 row.Name.fontSize = Mathf.Max(SmallestName, Mathf.FloorToInt(NameSize * room / name));
-                name = row.Name.preferredWidth;
+                name = WorldUi.Width(row.Name);
                 // Still too long: cut it off.
                 for (int length = entry.Name.Length - 1; name > room && length > 0; length--)
                 {
                     row.Name.text = entry.Name.Substring(0, length).TrimEnd() + "\u2026";
-                    name = row.Name.preferredWidth;
+                    name = WorldUi.Width(row.Name);
                 }
             }
             float space = width - time - name - _dotWidth * 2f;

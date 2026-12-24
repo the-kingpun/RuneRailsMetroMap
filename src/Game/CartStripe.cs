@@ -17,9 +17,10 @@ namespace RuneRailsMetroMap
         /// <summary>How far the middle of a cart may be from a track of the map. The map leaves out small bends.</summary>
         private const float OnTrack = 2.5f;
 
-        // All carts of Rune Rails have the same body. The stripe covers the plank below its iron edge, in metres.
-        private const float Bottom = 0.705f, Top = 0.807f, Thick = 0.03f;
-        private const float SideX = 0.62f, SideLength = 1.62f, EndLength = 0.98f, FrontZ = 0.89f, BackZ = -0.915f;
+        // All carts of Rune Rails have the same body. The stripe covers the plank below its iron edge, in metres. The game
+        // bends the wood by up to 3 cm, differently at every place, so the stripe stands out 4 cm from the straight plank.
+        private const float Bottom = 0.705f, Top = 0.807f, Thick = 0.07f;
+        private const float SideX = 0.655f, SideLength = 1.62f, EndLength = 0.98f, FrontZ = 0.923f, BackZ = -0.95f;
 
         /// <summary>The logo is higher than the stripe, and stays between the wheel guards and the top of the side. Wide ones get longer.</summary>
         private const float LogoHeight = 0.28f, LogoLength = 0.84f, LogoLift = 0.005f, LogoUnits = 500f, LogoDistance = 100f;
