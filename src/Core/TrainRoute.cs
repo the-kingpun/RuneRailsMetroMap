@@ -29,8 +29,8 @@ namespace RuneRailsMetroMap.Core
     /// <summary>What a train needs to know to get to a station. It is saved with the engine, as text.</summary>
     public sealed class TrainRoute
     {
-        private const string Version = "2";
-        private const int Fields = 14;
+        private const string Version = "3";
+        private const int Fields = 15;
 
         /// <summary>Where this train goes. The same as <see cref="Final"/> without a transfer.</summary>
         public string Station = "";
@@ -48,6 +48,8 @@ namespace RuneRailsMetroMap.Core
         public int Wait = 60;
         /// <summary>The line of this train, and of the one to change to, ready to show.</summary>
         public string Line = "", NextLine = "";
+        /// <summary>Called to the station: the train halts there and stays until someone starts it.</summary>
+        public bool Halt;
         public readonly List<RouteLeg> Legs = new List<RouteLeg>();
 
         public override string ToString()
@@ -57,7 +59,7 @@ namespace RuneRailsMetroMap.Core
                 Version, Uri.EscapeDataString(Station), Text(Marker.X), Text(Marker.Y), Text(Marker.Z), Text(Reach),
                 Uri.EscapeDataString(Final), Text(FinalPosition.X), Text(FinalPosition.Z), Changes.ToString(CultureInfo.InvariantCulture),
                 Player.ToString(CultureInfo.InvariantCulture), Wait.ToString(CultureInfo.InvariantCulture),
-                Uri.EscapeDataString(Line), Uri.EscapeDataString(NextLine)
+                Uri.EscapeDataString(Line), Uri.EscapeDataString(NextLine), Halt ? "1" : "0"
             };
             foreach (RouteLeg leg in Legs)
                 parts.Add(string.Join(",", new[]
@@ -80,7 +82,7 @@ namespace RuneRailsMetroMap.Core
                     Station = Uri.UnescapeDataString(parts[1]), Marker = new P3(Number(parts[2]), Number(parts[3]), Number(parts[4])), Reach = Number(parts[5]),
                     Final = Uri.UnescapeDataString(parts[6]), FinalPosition = new P2(Number(parts[7]), Number(parts[8])),
                     Changes = int.Parse(parts[9], CultureInfo.InvariantCulture), Player = long.Parse(parts[10], CultureInfo.InvariantCulture),
-                    Wait = int.Parse(parts[11], CultureInfo.InvariantCulture), Line = Uri.UnescapeDataString(parts[12]), NextLine = Uri.UnescapeDataString(parts[13])
+                    Wait = int.Parse(parts[11], CultureInfo.InvariantCulture), Line = Uri.UnescapeDataString(parts[12]), NextLine = Uri.UnescapeDataString(parts[13]), Halt = parts[14] == "1"
                 };
                 foreach (string part in parts.Skip(Fields))
                 {

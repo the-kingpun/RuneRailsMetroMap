@@ -87,7 +87,7 @@ namespace RuneRailsMetroMap
             Draw(eye, WorldUi.Light());
         }
 
-        private Vector3 Middle => transform.position + transform.up * (Height / 2f);
+        protected Vector3 Middle => transform.position + transform.up * (Height / 2f);
 
         private StationMarker NearestStation()
         {
@@ -193,7 +193,7 @@ namespace RuneRailsMetroMap
 
         protected bool Toggle(int key)
         {
-            if (!PrivateArea.CheckAccess(transform.position, 0f, true, false)) return false;
+            if (!Rules.Allows(Right.Signs) || !PrivateArea.CheckAccess(transform.position, 0f, true, false)) return false;
             View.ClaimOwnership();
             View.GetZDO().Set(key, !View.GetZDO().GetBool(key));
             return true;

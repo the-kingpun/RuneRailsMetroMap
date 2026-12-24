@@ -194,13 +194,13 @@ namespace RuneRailsMetroMap
             string runs = direction == LineDirection.Both ? "$rrmm_line_both"
                 : direction == Left() ? "$rrmm_line_left" : "$rrmm_line_right";
             return Localization.instance.Localize("$rrmm_piece_line: <color=" + color + ">" + line + "</color>\n" + runs +
-                "\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_line_next" +
-                "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_line_direction" + AttachWarning());
+                Rules.Help(Right.LineMarkers, "$KEY_Use", "$rrmm_line_next") +
+                Rules.Help(Right.LineMarkers, "Alt + $KEY_Use", "$rrmm_line_direction") + AttachWarning());
         }
 
         public override bool Interact(Humanoid user, bool hold, bool alt)
         {
-            if (hold || !View.IsValid() || !HasAccess(true)) return false;
+            if (hold || !View.IsValid() || !Rules.Allows(Right.LineMarkers) || !HasAccess(true)) return false;
             if (IsAlt(alt))
             {
                 // Both, left, right, and both again.
@@ -255,6 +255,10 @@ namespace RuneRailsMetroMap
 
         private void OnDestroy() => All.Remove(this);
 
+        /// <summary>Whether a place is inside a station, with or without a name.</summary>
+        public static bool IsNear(Vector3 place) =>
+            All.Exists(m => Vector3.Distance(m.transform.position, place) <= Settings.StationRadius.Value);
+
         /// <summary>The name on one side of the sign.</summary>
         private Text Plate(Vector3 side)
         {
@@ -286,8 +290,8 @@ namespace RuneRailsMetroMap
             string station = GetText();
             string help = Localization.instance.Localize(
                 "\n" + (IsMajor ? "$rrmm_station_major" : "$rrmm_station_minor") +
-                "\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_station_rename" +
-                "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_station_type");
+                Rules.Help(Right.NameStations, "$KEY_Use", "$rrmm_station_rename") +
+                Rules.Help(Right.NameStations, "Alt + $KEY_Use", "$rrmm_station_type"));
             // The name is player text: no markup and no translation tokens.
             return (station.Length > 0
                 ? "<noparse>" + station.Replace("<", "\u2039") + "</noparse>"
@@ -296,7 +300,7 @@ namespace RuneRailsMetroMap
 
         public override bool Interact(Humanoid user, bool hold, bool alt)
         {
-            if (hold || !View.IsValid() || !HasAccess(true)) return false;
+            if (hold || !View.IsValid() || !Rules.Allows(Right.NameStations) || !HasAccess(true)) return false;
             if (IsAlt(alt))
             {
                 View.ClaimOwnership();
@@ -314,7 +318,7 @@ namespace RuneRailsMetroMap
 
         public void SetText(string text)
         {
-            if (!View.IsValid() || !HasAccess(true)) return;
+            if (!View.IsValid() || !Rules.Allows(Right.NameStations) || !HasAccess(true)) return;
             text = text.Trim();
             if (text.Length > MaxNameLength) text = text.Substring(0, MaxNameLength);
             View.ClaimOwnership();

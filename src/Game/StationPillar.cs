@@ -129,8 +129,7 @@ namespace RuneRailsMetroMap
         public override string GetHoverText()
         {
             if (View == null || !View.IsValid()) return "";
-            return Localization.instance.Localize("$rrmm_piece_pillar" + (Station == null ? "\n$rrmm_plaque_empty" : "") +
-                                                  "\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_plaque_colors");
+            return Localization.instance.Localize("$rrmm_piece_pillar" + (Station == null ? "\n$rrmm_plaque_empty" : "") + Rules.Help(Right.Signs, "$KEY_Use", "$rrmm_plaque_colors"));
         }
 
         public override bool Interact(Humanoid user, bool hold, bool alt) => !hold && View.IsValid() && Toggle(LightKey);

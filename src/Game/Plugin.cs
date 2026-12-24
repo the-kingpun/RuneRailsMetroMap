@@ -15,7 +15,7 @@ namespace RuneRailsMetroMap
     {
         public const string Guid = "runerails.metromap";
         public const string Name = "Rune Rails Metro Map";
-        public const string Version = "0.8.0";
+        public const string Version = "0.9.0";
         public const string RuneRailsGuid = "balrond.astafaraios.BalrondRuneRails";
 
         public static ManualLogSource Log;
@@ -65,6 +65,7 @@ namespace RuneRailsMetroMap
         private void Update()
         {
             MapNetwork.Update(Time.deltaTime);
+            Rules.Update();
         }
 
         private void OnDestroy()
@@ -76,11 +77,34 @@ namespace RuneRailsMetroMap
     [HarmonyPatch]
     internal static class Patches
     {
-        // A click on a station of a Rail Map is not a punch.
+        // A click on a station of a Rail Map is not a punch, and one with the Cart Remote is a button of the remote.
         [HarmonyPatch(typeof(Humanoid), "StartAttack"), HarmonyPrefix]
-        private static bool ClickMap(Humanoid __instance, ref bool __result)
+        private static bool Click(Humanoid __instance, bool secondaryAttack, ref bool __result)
         {
-            if (__instance != Player.m_localPlayer || RailMapBoard.PointedAt() == null) return true;
+            if (__instance != Player.m_localPlayer) return true;
+            if (RailMapBoard.PointedAt() != null)
+            {
+                __result = false;
+                return false;
+            }
+            if (!CartRemote.IsHeldBy(__instance)) return true;
+            // The button press is used up.
+            __result = true;
+            CartRemote.Press(Player.m_localPlayer, secondaryAttack);
+            return false;
+        }
+
+        [HarmonyPatch(typeof(Player), "SetControls"), HarmonyPrefix]
+        private static void KeepStanding(Player __instance, ref bool crouch)
+        {
+            if (crouch && __instance == Player.m_localPlayer && RailMapBoard.TakesControl()) crouch = false;
+        }
+
+        [HarmonyPatch(typeof(Player), "TryPlacePiece"), HarmonyPrefix]
+        private static bool MayBuild(Piece piece, ref bool __result)
+        {
+            if (piece == null || Rules.MayBuild(piece.gameObject.name)) return true;
+            MapNetwork.ShowMessage("$rrmm_denied_build");
             __result = false;
             return false;
         }

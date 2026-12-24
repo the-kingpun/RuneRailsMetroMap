@@ -70,10 +70,10 @@ namespace RuneRailsMetroMap
             var minutes = new AcceptableValueRange<int>(1, 60);
             DepartureTimer = config.Bind("Destination mode", "Departure Timer", 1, new ConfigDescription(
                 "How many minutes a train waits for someone to take a seat after a station was chosen on a Rail Map. " +
-                "On a server, the server's setting counts.", minutes));
+                "On a server, the server's setting counts.", minutes, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             TransferTimer = config.Bind("Destination mode", "Transfer Departure Timer", 5, new ConfigDescription(
                 "The same for the next train of a trip, when passengers have to change to another line. " +
-                "On a server, the server's setting counts.", minutes));
+                "On a server, the server's setting counts.", minutes, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             BuildCategories = config.Bind("General", "Build menu categories", "", new ConfigDescription(
                 "Categories of the build menu that show the pieces of this mod, with commas in between, as in " +
                 "Transport, Decor. A name that is not in the menu yet becomes a new category. Empty for Misc."));
@@ -81,8 +81,8 @@ namespace RuneRailsMetroMap
                 "Hex color for tracks that no line marker is connected to.");
             StationRadius = config.Bind("General", "Station search radius", 20f, new ConfigDescription(
                 "How far, in metres, maps and signs look for station and line markers. A station also belongs to every " +
-                "rail line that comes this close to it. For that, the server's setting counts.",
-                new AcceptableValueRange<float>(1f, 60f)));
+                "rail line that comes this close to it. The server's setting counts.",
+                new AcceptableValueRange<float>(1f, 60f), new ConfigurationManagerAttributes { IsAdminOnly = true }));
 
             _lines = config.Bind("Rail lines", "Lines", LinePresets.Default, new ConfigDescription(
                 "The lines a line marker cycles through, in this order. Each one is a name and a hex color, as in " +
@@ -90,6 +90,8 @@ namespace RuneRailsMetroMap
                 null, new ConfigurationManagerAttributes { CustomDrawer = new LineListDrawer().Draw, HideSettingName = true, HideDefaultButton = true }));
             ImportOldLines();
             _lines.SettingChanged += (_, __) => MapNetwork.LinesChanged();
+
+            Rules.Bind(config);
 
             const string iconHelp = " Leave empty for the built-in icon. PNG, square, transparent background, " +
                                     "128x128 recommended (64 to 256 works). Full path, or a path relative to BepInEx/config.";

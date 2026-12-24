@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.8.0.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.9.0.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -10,7 +10,7 @@ Needs BepInEx, [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotun
 
 ## Pieces
 
-All pieces are in the Hammer (Misc, or the categories you choose in the settings) and in the Railway Hammer. They need a workbench nearby.
+What each piece costs, and who may build it, is up to the [server](#server-rules). All pieces are in the Hammer (Misc, or the categories you choose in the settings) and in the Railway Hammer. They need a workbench nearby.
 
 | Piece | Use | Alt + Use |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ While you place a map or a plaque, an example on its front shows which way it fa
 
 Tracks, line colors, stations, travel times and ignored tracks change only when someone uses a Rail Map. Trains move on their own.
 
-**Rail Map.** Everything is scaled to fit, station names included. The top shows the system logo, the name of the nearest station marker and the time. The red pin is you. Point at a station and press Use or click to [send a train there](#destination-mode). The world map background shows only what you have discovered yourself or from a cartography table.
+**Rail Map.** Everything is scaled to fit, station names included. The top shows the system logo, the name of the nearest station marker and the time. The red pin is you. Point at a station and press Use or click to [send a train there](#destination-mode). Inside a station, Ctrl + Use [summons a train](#summoning-a-train). The world map background shows only what you have discovered yourself or from a cartography table.
 
 **Rail Station Name Plaque.** Shows the [system logo](#system-logo), the name of the nearest station marker and a color dot for every line of that station, stacked like on the map. Until a Rail Map has been used, it shows the color of the line marker in range. The name grows with the plaque, and larger plaques can be read from farther away.
 
@@ -90,6 +90,23 @@ If a train of the right line is missing where you start, a message says so. If t
 
 **Reversing.** At a Y-track the train can come in from one branch, stop on the shared track, and go back along the other branch. The engine then pushes its carts. This needs shared track beyond the switch that is at least as long as the train. A train that arrived with the engine pushing leaves the way it came when you start it next, unless you choose another destination.
 
+## Cart Remote
+
+A TV remote for one hand, made at a forge from 2 fine wood, 2 silver and 4 iron nails unless the server says otherwise.
+
+- **Attack** stops every moving train that has a cart within 100 m, also one that only waits for a timer. A stopped train stays where it is until someone starts it. Timers and signals do not.
+- **Secondary attack** (middle mouse button), inside a station, summons a train.
+
+### Summoning a train
+
+Use the Cart Remote's secondary attack inside the search radius of a station marker, or press Ctrl + Use on a Rail Map there.
+
+- **Which train:** the nearest one, along the track, on the line of the track that you stand closest to. It can be anywhere in the world.
+- **How it comes:** a train up to 250 m away drives in by itself, if it can do so without turning around. Any other is moved to a stretch of track about 100 m outside of the station and drives in from there. It appears at least 60 m away from every player where the track allows it, never on a switch, crossing or bridge, and on the side it really was on if there is room. Cargo stays in its carts.
+- **At the station** it halts at the platform's stop rail, or beside the marker, and waits until someone starts it. On the way it sets the switches it needs.
+- **Never taken:** trains with a player aboard, and trains that are on a trip in destination mode. The next one comes instead.
+- A message says so when there is no train on the line, when all are in use, when one is already there or on its way, and when the track is blocked or too short for the train.
+
 ## Line colors on carts
 
 Every train cart has a stripe around it in the color of the line it is on, and changes it on the way. Where several lines share the track it keeps the color it came with. On track without a line, or before a Rail Map has been used, carts look as they always do.
@@ -123,11 +140,24 @@ A Rail Map sends an imaginary train along the real track, both ways from every s
 | Transfer Departure Timer | 5 | The same for the next train when you change lines |
 | Build menu categories | empty | Categories that show these pieces, with commas in between, such as `Transport, Decor`. A new name becomes a new category. Empty means Misc |
 | Default color for undefined rail lines | #404040 | Hex color |
-| Station search radius | 20 | How far, in metres, maps and signs look for station and line markers, and how close a line must come to a station to stop there (1 to 60) |
+| Station search radius | 20 | On a server, the server's setting counts. How far, in metres, maps and signs look for station and line markers, and how close a line must come to a station to stop there (1 to 60) |
 | Minor station icon, Major station icon, Train icon | empty | Path to your own image |
 | System logo for light signs, System logo for dark signs | empty | Path to your own [logo](#system-logo). On a server, the server's setting counts |
 
 **Icons:** PNG, square, transparent background, 128 x 128 pixels (64 to 256 works). Keep shapes bold: on the map they are shown at about 20 to 28 pixels. The path can be a full path or relative to `BepInEx/config`. The built-in icons are in the `icons` folder as a starting point.
+
+### Server rules
+
+These settings belong to the server. Every player gets them when joining, and only admins can change them, in the settings window in the game or in the server's file. In single player they are your own.
+
+- **Server - Building materials:** what each piece and the Cart Remote cost, as in `FineWood:2, BronzeNails:2`. Items go by the names the game uses internally. Empty means free. A name that does not exist is left out, with a warning in the log. Removing a piece gives back what it costs now, not what it cost when it was built.
+- **Server - Who may build:** a checkbox for each piece and for the Cart Remote.
+- **Server - Who may use:** a checkbox each for naming stations, changing the color and direction of line markers, changing the background of signs and maps, updating the rail map, destination mode, stopping trains with the Cart Remote, and summoning trains.
+- **Server - Full access:** players who may do all of this although ordinary players may not. Admins see a button here for everyone who is online. In the file, write IDs with a semicolon between them, as in `Steam_76561198000000000 = Bob`. These players cannot change settings.
+
+The checkboxes are for ordinary players. Admins, players with full access and whoever hosts the world may always do everything. All boxes are checked at first.
+
+The server itself checks updating the map, destination mode and summoning. Building, stopping, and changing markers and signs are checked by each player's copy of the mod, because the game lets players' computers change such things. That stops ordinary players, but not someone who tampers with their game.
 
 ### System logo
 

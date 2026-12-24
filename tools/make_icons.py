@@ -175,3 +175,19 @@ ImageDraw.Draw(name).text((0, 12 * SS), "Station", font=font(14), fill=WHITE, an
 name = name.rotate(-90, expand=True)
 im.alpha_composite(name, (52 * SS, 59 * SS))
 save(im, "piece_pillar.png")
+
+# The Cart Remote, seen from above
+im, d = canvas()
+box(d, 41, 2, 87, 126, 9, DARK)
+box(d, 43, 4, 85, 124, 8, (38, 38, 42, 255))
+d.rounded_rectangle([56 * SS, 1 * SS, 72 * SS, 6 * SS], 2 * SS, fill=(110, 14, 20, 255))
+circle(53, 15, 4.5, RED)
+for row in range(4):
+    for x in (53, 64, 75): box(d, x - 4, 25 + row * 10, x + 4, 31 + row * 10, 2, WHITE)
+GREY = (150, 152, 156, 255)
+circle(64, 78, 14, GREY)
+circle(64, 78, 9, (38, 38, 42, 255))
+circle(64, 78, 6, GREY)
+for x in (53, 75): box(d, x - 4, 96, x + 4, 110, 3, GREY)
+for i, c in enumerate((RED, GREEN, (255, 199, 44, 255), BLUE)): box(d, 48 + i * 8.5, 114, 54 + i * 8.5, 118, 1, c)
+save(im.rotate(-35, resample=Image.BICUBIC), "item_remote.png")

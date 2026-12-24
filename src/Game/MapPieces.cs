@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Jotunn.Configs;
 using Jotunn.Entities;
 using Jotunn.Managers;
@@ -50,6 +51,11 @@ namespace RuneRailsMetroMap
             PrefabManager.OnPrefabsRegistered += AddToRailwayHammer;
             PrefabManager.OnPrefabsRegistered += UseStandardShader;
             Settings.Changed += BuildTags.Apply;
+            // The price list needs the items of the world, and admins are only known after a player has joined.
+            ItemManager.OnItemsRegistered += Rules.Changed;
+            PrefabManager.OnPrefabsRegistered += Rules.Changed;
+            SynchronizationManager.OnAdminStatusChanged += Rules.Changed;
+            Settings.Changed += Rules.Changed;
         }
 
         private static void Create()
@@ -62,62 +68,61 @@ namespace RuneRailsMetroMap
             Paint = Plain(0.5f, 0.5f, 0.5f);
             BuildLineMarker(line);
             line.AddComponent<LineMarker>();
-            Add(line, "line", "piece_line.png", true, Need("FineWood", 2), Need("BronzeNails", 2));
+            Add(line, "line", "piece_line.png", true);
 
             GameObject station = Clone(StationMarkerName, "wood_pole");
             BuildStationMarker(station);
             station.AddComponent<StationMarker>();
-            Add(station, "station", "piece_station.png", true, Need("FineWood", 4), Need("BronzeNails", 4));
+            Add(station, "station", "piece_station.png", true);
 
             GameObject ignore = Clone(IgnoreMarkerName, "wood_pole");
             BuildIgnoreMarker(ignore);
             ignore.AddComponent<IgnoreMarker>();
-            Add(ignore, "ignore", "piece_ignore.png", true, Need("FineWood", 1), Need("BronzeNails", 1));
+            Add(ignore, "ignore", "piece_ignore.png", true);
 
             foreach (var map in new[]
                      {
-                         new { Name = SmallRailMapName, Size = 2, Wood = 4, Nails = 4, Hide = 1 },
-                         new { Name = RailMapName, Size = 4, Wood = 10, Nails = 10, Hide = 4 },
-                         new { Name = LargeRailMapName, Size = 8, Wood = 20, Nails = 20, Hide = 10 }
+                         new { Name = SmallRailMapName, Size = 2 },
+                         new { Name = RailMapName, Size = 4 },
+                         new { Name = LargeRailMapName, Size = 8 }
                      })
             {
                 GameObject board = Clone(map.Name, "woodwall");
                 BuildBoard<RailMapBoard>(board, map.Size, map.Size);
-                Add(board, "map" + map.Size, "piece_map" + map.Size + ".png", false,
-                    Need("FineWood", map.Wood), Need("BronzeNails", map.Nails), Need("DeerHide", map.Hide));
+                Add(board, "map" + map.Size, "piece_map" + map.Size + ".png", false);
             }
 
             foreach (var sign in new[]
                      {
-                         new { Name = PlaqueName + "_05", Token = "plaque05", Height = 0.5f, Wood = 2, Nails = 2, Hide = 1 },
-                         new { Name = PlaqueName, Token = "plaque1", Height = 1f, Wood = 4, Nails = 4, Hide = 1 },
-                         new { Name = PlaqueName + "_2", Token = "plaque2", Height = 2f, Wood = 10, Nails = 10, Hide = 4 },
-                         new { Name = PlaqueName + "_4", Token = "plaque4", Height = 4f, Wood = 20, Nails = 20, Hide = 10 }
+                         new { Name = PlaqueName + "_05", Token = "plaque05", Height = 0.5f },
+                         new { Name = PlaqueName, Token = "plaque1", Height = 1f },
+                         new { Name = PlaqueName + "_2", Token = "plaque2", Height = 2f },
+                         new { Name = PlaqueName + "_4", Token = "plaque4", Height = 4f }
                      })
             {
                 GameObject plaque = Clone(sign.Name, "woodwall");
                 BuildBoard<NamePlaque>(plaque, sign.Height * 4f, sign.Height);
-                Add(plaque, sign.Token, "piece_" + sign.Token + ".png", false,
-                    Need("FineWood", sign.Wood), Need("BronzeNails", sign.Nails), Need("DeerHide", sign.Hide));
+                Add(plaque, sign.Token, "piece_" + sign.Token + ".png", false);
             }
 
             foreach (var sign in new[]
                      {
-                         new { Name = EtaSignName + "_1", Height = 1, Wood = 3, Nails = 3, Hide = 1 },
-                         new { Name = EtaSignName, Height = 2, Wood = 6, Nails = 6, Hide = 2 },
-                         new { Name = EtaSignName + "_3", Height = 3, Wood = 10, Nails = 10, Hide = 4 },
-                         new { Name = EtaSignName + "_4", Height = 4, Wood = 16, Nails = 16, Hide = 8 }
+                         new { Name = EtaSignName + "_1", Height = 1 },
+                         new { Name = EtaSignName, Height = 2 },
+                         new { Name = EtaSignName + "_3", Height = 3 },
+                         new { Name = EtaSignName + "_4", Height = 4 }
                      })
             {
                 GameObject eta = Clone(sign.Name, "woodwall");
                 BuildBoard<EtaSign>(eta, sign.Height * 2f, sign.Height);
-                Add(eta, "eta" + sign.Height, "piece_eta" + sign.Height + ".png", false,
-                    Need("FineWood", sign.Wood), Need("BronzeNails", sign.Nails), Need("DeerHide", sign.Hide));
+                Add(eta, "eta" + sign.Height, "piece_eta" + sign.Height + ".png", false);
             }
 
             GameObject pillar = Clone(PillarName, "woodwall");
             BuildPillar(pillar);
-            Add(pillar, "pillar", "piece_pillar.png", false, Need("FineWood", 8), Need("BronzeNails", 8), Need("DeerHide", 2));
+            Add(pillar, "pillar", "piece_pillar.png", false);
+
+            CartRemote.Create();
         }
 
         public static bool IsOurs(string prefab) => Names.Contains(prefab);
@@ -139,9 +144,7 @@ namespace RuneRailsMetroMap
             }
         }
 
-        private static RequirementConfig Need(string item, int amount) => new RequirementConfig(item, amount, 0, true);
-
-        private static void Add(GameObject prefab, string token, string icon, bool marker, params RequirementConfig[] requirements)
+        private static void Add(GameObject prefab, string token, string icon, bool marker)
         {
             var config = new PieceConfig
             {
@@ -151,11 +154,12 @@ namespace RuneRailsMetroMap
                 Category = "Misc",
                 CraftingStation = "piece_workbench",
                 Icon = Icons.BuiltIn(icon),
-                Requirements = requirements
+                Requirements = Rules.DefaultMaterials(token).Select(m => new RequirementConfig(m.Key, m.Value, 0, true)).ToArray()
             };
             PieceManager.Instance.AddPiece(new CustomPiece(prefab, false, config));
             Names.Add(prefab.name);
             BuildTags.Pieces.Add(prefab.GetComponent<Piece>());
+            Rules.AddPiece(token, prefab.GetComponent<Piece>());
             BuildTags.Apply();
             // Jotunn puts pieces on the solid layer. Markers must not block trains or players.
             if (marker) prefab.layer = LayerMask.NameToLayer("piece_nonsolid");
@@ -202,7 +206,7 @@ namespace RuneRailsMetroMap
             return material;
         }
 
-        private static Material Plain(float r, float g, float b) => Surface(_wood, Icons.Solid(new Color(r, g, b)));
+        public static Material Plain(float r, float g, float b) => Surface(_wood, Icons.Solid(new Color(r, g, b)));
 
         /// <summary>
         /// The game's own piece shader bends every surface at random and does not show material colors, whatever the
@@ -455,6 +459,23 @@ namespace RuneRailsMetroMap
                 { "rrmm_trip_later_none", "The trip has ended. No train came for the" },
                 { "rrmm_trip_line", "line" },
                 { "rrmm_trip_otherline", "train without a line color" },
+                { "rrmm_item_remote", "Cart Remote" },
+                { "rrmm_item_remote_desc", "Attack: stop all moving trains within 100 m.\nSecondary attack: in a station, call the nearest train of this line." },
+                { "rrmm_remote_nothing", "No moving train within 100 m" },
+                { "rrmm_remote_stopped", "Train stopped" },
+                { "rrmm_remote_stopped_more", "trains stopped" },
+                { "rrmm_remote_broken", "The remote does not work with this version of Rune Rails" },
+                { "rrmm_summon", "Summon the nearest train" },
+                { "rrmm_summon_ok", "A train is coming to" },
+                { "rrmm_summon_none", "There are no trains on this line" },
+                { "rrmm_summon_busy", "All trains are in use on this line" },
+                { "rrmm_summon_noroom", "The track to this station is blocked or too short for the train" },
+                { "rrmm_summon_nostation", "Trains can only be summoned from inside a station" },
+                { "rrmm_summon_here", "A train is already at this station" },
+                { "rrmm_summon_coming", "A train is already on its way" },
+                { "rrmm_summon_failed", "The train did not arrive. Try again." },
+                { "rrmm_denied", "An admin of this server has reserved this" },
+                { "rrmm_denied_build", "An admin of this server has reserved this piece" },
                 { "rrmm_map_update", "Update the rail map" },
                 { "rrmm_map_background", "White or world map background" },
                 { "rrmm_plaque_colors", "White or black background" },

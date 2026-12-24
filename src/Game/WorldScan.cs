@@ -42,6 +42,17 @@ namespace RuneRailsMetroMap
             return trip;
         }
 
+        /// <summary>Picks the train that comes when a player calls one, see <see cref="RailMapBuilder.Summon"/>.</summary>
+        public static SummonPlan Summon(List<LinePreset> presets, P3 place, List<SummonTrain> trains, List<P3> players, System.Func<P3, bool> loaded, out RailMap map)
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            RailMapBuilder builder = Read(presets, out BuildResult result, out _, out _);
+            map = result.Map;
+            SummonPlan plan = builder.Summon(place, map.Stations, trains, players, loaded);
+            Plugin.Log.LogInfo($"Call for a train: {plan.Status}, {trains.Count} trains, {watch.ElapsedMilliseconds} ms.");
+            return plan;
+        }
+
         private static RailMapBuilder Read(List<LinePreset> presets, out BuildResult result, out int tracks, out int lineMarkers)
         {
             var builder = new RailMapBuilder { Physics = RuneRailsSpeed.Read(), StationReach = Settings.StationRadius.Value };
@@ -159,12 +170,25 @@ namespace RuneRailsMetroMap
         {
             // Finding new carts means looking at every object, so do that rarely. Known carts are read every second.
             _timer += dt;
-            if (_timer < SearchInterval || ZDOMan.instance == null) return;
+            if (_timer >= SearchInterval && ZDOMan.instance != null) Search();
+        }
+
+        private static void Search()
+        {
             _timer = 0f;
             Carts.Clear();
             foreach (ZDO zdo in ZDOMan.instance.m_objectsByID.Values)
                 if (CartHashes.Contains(zdo.GetPrefab())) Carts.Add(zdo);
         }
+
+        /// <summary>Every cart in the world, as of now.</summary>
+        public static List<ZDO> All()
+        {
+            Search();
+            return Carts;
+        }
+
+        public static bool IsEngine(ZDO cart) => cart.GetPrefab() == PowerCartHash;
 
         private static bool IsIgnored(Vector3 position)
         {

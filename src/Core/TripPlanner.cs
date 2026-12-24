@@ -312,15 +312,21 @@ namespace RuneRailsMetroMap.Core
             foreach (Spot spot in _spots[i])
             {
                 if (spot.Color != color) continue;
-                int at = _edges.IndexOf(_sections[spot.Section].Edges.Last(e => e.Offset <= spot.Along + 1e-3f));
-                Edge edge = _edges[at];
-                float along = Math.Max(0f, Math.Min(edge.Length, spot.Along - edge.Offset));
-                if (edge.Reversed) along = edge.Length - along;
-                int stop = StopNear(at, color, _stationMarkers[i]);
-                if (stop >= 0) { at = stop; along = _edges[stop].Length / 2f; }
-                Add(goals, at, new Goal { Station = i, Along = along });
+                Goal goal = GoalAt(spot, _stationMarkers[i], out int at);
+                Add(goals, at, goal);
             }
             return goals;
+        }
+
+        private Goal GoalAt(Spot spot, P3 marker, out int at)
+        {
+            at = _edges.IndexOf(_sections[spot.Section].Edges.Last(e => e.Offset <= spot.Along + 1e-3f));
+            Edge edge = _edges[at];
+            float along = Math.Max(0f, Math.Min(edge.Length, spot.Along - edge.Offset));
+            if (edge.Reversed) along = edge.Length - along;
+            int stop = StopNear(at, spot.Color, marker);
+            if (stop >= 0) { at = stop; along = _edges[stop].Length / 2f; }
+            return new Goal { Station = spot.Station, Along = along };
         }
 
         /// <summary>The stop rail of the platform that an edge is part of, or -1. Plain stops before signals.</summary>

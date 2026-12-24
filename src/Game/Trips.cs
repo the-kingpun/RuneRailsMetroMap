@@ -98,6 +98,7 @@ namespace RuneRailsMetroMap
         /// <summary>A player has clicked a station on a Rail Map.</summary>
         public static void Choose(Vector3 place, MapStation station)
         {
+            if (!Rules.Allows(Right.Destination)) return;
             _transfer = null;
             TrainPilot set = PilotTo(place, station.Name, station.Position);
             if (set != null)
@@ -209,6 +210,14 @@ namespace RuneRailsMetroMap
             if (!ZNet.instance.IsServer()) return;
             var answer = new ZPackage();
             bool transfer = false;
+            if (!Rules.Allows(Right.Destination, sender))
+            {
+                answer.Write(false);
+                answer.Write(false);
+                answer.Write("$rrmm_denied");
+                ZRoutedRpc.instance.InvokeRoutedRPC(sender, RpcTrip, answer);
+                return;
+            }
             try
             {
                 string name = package.ReadString();
@@ -264,7 +273,7 @@ namespace RuneRailsMetroMap
             ZRoutedRpc.instance.InvokeRoutedRPC(sender, RpcTrip, answer);
         }
 
-        private static string LineText(RailMap map, int line)
+        public static string LineText(RailMap map, int line)
         {
             if (line < 0) return "$rrmm_trip_otherline";
             LinePreset preset = map.Presets[line];

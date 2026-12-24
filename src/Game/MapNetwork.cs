@@ -67,6 +67,7 @@ namespace RuneRailsMetroMap
             rpc.Register<ZPackage>(RpcTrains, OnTrains);
             rpc.Register<string>(RpcMessage, OnMessage);
             Trips.Register(rpc);
+            Summons.Register(rpc);
 
             Trips.Reset();
             Trains.Clear();
@@ -119,6 +120,7 @@ namespace RuneRailsMetroMap
                 ShowMessage("$rrmm_msg_noserver");
 
             Trips.Update(dt);
+            Summons.Update(dt);
             foreach (TrainPosition t in Trains)
                 t.Shown = Vector3.MoveTowards(t.Shown, t.Target, t.Speed * dt);
         }
@@ -133,6 +135,7 @@ namespace RuneRailsMetroMap
         /// <summary>Called when a player uses a Rail Map.</summary>
         public static void RequestRebuild()
         {
+            if (!Rules.Allows(Right.UpdateMap)) return;
             _answerTimer = AnswerTimeout;
             ShowMessage("$rrmm_msg_scanning");
             ZRoutedRpc.instance.InvokeRoutedRPC(RpcRequestRebuild);
@@ -154,7 +157,11 @@ namespace RuneRailsMetroMap
         {
             if (!IsServer) return;
             string message;
-            if (Time.time - _lastRebuild < RebuildCooldown)
+            if (!Rules.Allows(Right.UpdateMap, sender))
+            {
+                message = "$rrmm_denied";
+            }
+            else if (Time.time - _lastRebuild < RebuildCooldown)
             {
                 message = "$rrmm_msg_uptodate";
             }

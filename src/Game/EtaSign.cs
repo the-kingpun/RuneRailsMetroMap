@@ -273,10 +273,9 @@ namespace RuneRailsMetroMap
             if (_lines.Count > 1 && _line >= 0 && _line < MapNetwork.Map.Presets.Count)
             {
                 LinePreset preset = MapNetwork.Map.Presets[_line];
-                line = ": <color=#" + preset.Color.ToString("X6") + ">" + preset.Name + "</color>\n[<color=yellow><b>$KEY_Use</b></color>] $rrmm_line_next";
+                line = ": <color=#" + preset.Color.ToString("X6") + ">" + preset.Name + "</color>" + Rules.Help(Right.Signs, "$KEY_Use", "$rrmm_line_next");
             }
-            return Localization.instance.Localize("$rrmm_piece_eta" + line +
-                                                  "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_plaque_colors");
+            return Localization.instance.Localize("$rrmm_piece_eta" + line + Rules.Help(Right.Signs, "Alt + $KEY_Use", "$rrmm_plaque_colors"));
         }
 
         public override bool Interact(Humanoid user, bool hold, bool alt)
@@ -285,7 +284,7 @@ namespace RuneRailsMetroMap
             if (TrackMarker.IsAlt(alt)) return Toggle(DarkKey);
             List<LinePreset> presets = MapNetwork.Map.Presets;
             List<int> named = _lines.FindAll(l => l >= 0 && l < presets.Count);
-            if (named.Count < 2 || !PrivateArea.CheckAccess(transform.position, 0f, true, false)) return false;
+            if (named.Count < 2 || !Rules.Allows(Right.Signs) || !PrivateArea.CheckAccess(transform.position, 0f, true, false)) return false;
             View.ClaimOwnership();
             View.GetZDO().Set(LineKey, presets[named[(named.IndexOf(_line) + 1) % named.Count]].Name);
             Look();

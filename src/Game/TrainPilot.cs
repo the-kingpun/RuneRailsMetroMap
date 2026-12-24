@@ -14,16 +14,20 @@ namespace RuneRailsMetroMap
     /// </summary>
     public sealed class TrainPilot : MonoBehaviour
     {
-        private const string RpcSetTrip = "RRMM_SetTrip", RpcCancel = "RRMM_CancelTrip", RpcDepart = "RRMM_Depart", RpcSay = "RRMM_Say", RpcArrived = "RRMM_Arrived";
+        private const string RpcSetTrip = "RRMM_SetTrip", RpcCancel = "RRMM_CancelTrip", RpcDepart = "RRMM_Depart", RpcSay = "RRMM_Say", RpcArrived = "RRMM_Arrived",
+            RpcStop = "RRMM_StopTrain", RpcSummon = "RRMM_SummonTrain";
         /// <summary>Switches move when a cart is this close, in metres.</summary>
         private const float SwitchDistance = 14f;
         /// <summary>And move back when all carts are this far away again.</summary>
         private const float SwitchClear = 8f;
         private const float TurnPause = 1.5f;
+        /// <summary>A train that was called and stands still for this long, in seconds, does not come any more.</summary>
+        private const float GiveUpAfter = 20f;
 
-        private static readonly int RouteKey = "rrmm_route".GetStableHashCode(), LegKey = "rrmm_leg".GetStableHashCode(),
+        internal static readonly int RouteKey = "rrmm_route".GetStableHashCode();
+        private static readonly int LegKey = "rrmm_leg".GetStableHashCode(),
             StepKey = "rrmm_step".GetStableHashCode(), PushKey = "rrmm_push".GetStableHashCode(), TurnKey = "rrmm_turn".GetStableHashCode(),
-            WaitKey = "rrmm_wait".GetStableHashCode(), ArrivedKey = "rrmm_arrived".GetStableHashCode();
+            WaitKey = "rrmm_wait".GetStableHashCode(), ArrivedKey = "rrmm_arrived".GetStableHashCode(), HoldKey = "rrmm_hold".GetStableHashCode();
 
         private struct MovedSwitch { public BCSRailPiece Rail; public BCSRailSwitchDirection Before; }
 
@@ -35,7 +39,7 @@ namespace RuneRailsMetroMap
         private readonly List<MovedSwitch> _moved = new List<MovedSwitch>();
         private readonly HashSet<string> _set = new HashSet<string>();
         private bool _stopping, _justArrived;
-        private float _turnAt, _nextLook;
+        private float _turnAt, _nextLook, _standsSince;
 
         public static TrainPilot Of(Component cart) => cart != null ? cart.GetComponent<TrainPilot>() : null;
 
@@ -53,6 +57,8 @@ namespace RuneRailsMetroMap
             _view.Register(RpcCancel, OnCancel);
             _view.Register(RpcDepart, OnDepart);
             _view.Register<string>(RpcSay, OnSay);
+            _view.Register(RpcStop, OnStop);
+            _view.Register<string>(RpcSummon, OnSummon);
             _view.Register<string>(RpcArrived, OnArrived);
         }
 
@@ -100,7 +106,7 @@ namespace RuneRailsMetroMap
         private bool Arrived => Zdo != null && Zdo.GetBool(ArrivedKey);
 
         /// <summary>Whether this engine is on its way, or about to be, to bring a player to a station.</summary>
-        public bool GoesTo(string station, P2 position) => OnTrip && Route.Final == station &&
+        public bool GoesTo(string station, P2 position) => OnTrip && !Route.Halt && Route.Final == station &&
             Mathf.Abs(Route.FinalPosition.X - position.X) < 1f && Mathf.Abs(Route.FinalPosition.Z - position.Z) < 1f;
 
         // What players ask for
@@ -130,6 +136,85 @@ namespace RuneRailsMetroMap
             string change = Route.Changes > 0 ? "\n$rrmm_trip_later " + Route.NextLine : "";
             Trips.Tell(sender, "$rrmm_trip_set " + Trips.Safe(Route.Station) + change + "\n$rrmm_trip_board " + Route.Line +
                                " $rrmm_trip_within " + (Route.Wait % 60 == 0 ? Route.Wait / 60 + " min" : Route.Wait + " s"));
+        }
+
+        /// <summary>Drives, or is about to go on by itself.</summary>
+        public bool IsUnderWay => Zdo != null && (_engine.IsRunning() ? _engine.GetActiveEngineId() == _engine.GetCartId()
+            : Zdo.GetBool(TurnKey) || _train._timedStopActive && !Zdo.GetBool(HoldKey));
+
+        /// <summary>Stops the train at once. It stays until someone starts it.</summary>
+        public void RequestStop() => _view.InvokeRPC(RpcStop);
+
+        private void OnStop(long sender)
+        {
+            if (!Owner) return;
+            Clear();
+            Halt();
+            Hold();
+        }
+
+        /// <summary>Calls the train to a station.</summary>
+        public void RequestSummon(string route) => _view.InvokeRPC(RpcSummon, route);
+
+        private void OnSummon(long sender, string route)
+        {
+            if (!Owner) return;
+            if (!_engine.CanBeDominantEngine() || TrainRoute.Parse(route) == null)
+            {
+                Trips.Tell(sender, "$rrmm_summon_failed");
+                return;
+            }
+            Halt();
+            ClearOthers();
+            ZDO zdo = Zdo;
+            zdo.Set(RouteKey, route);
+            zdo.Set(LegKey, 0);
+            zdo.Set(StepKey, 0);
+            zdo.Set(WaitKey, 0L);
+            zdo.Set(ArrivedKey, false);
+            _standsSince = 0f;
+            // Sets off after a short pause, like after a turn.
+            zdo.Set(TurnKey, true);
+        }
+
+        private void Halt()
+        {
+            _train.StopWholeTrain(false);
+            _train.ClearPendingSoftStop();
+            _train.ClearTimedStop(true);
+            _train.ClearDrawbridgeStop();
+            _train.ClearSignalStop();
+            _stopping = false;
+            _turnAt = 0f;
+        }
+
+        /// <summary>Timers and signals look at every engine of a train, so all of them have to stay.</summary>
+        private void Hold(bool hold = true)
+        {
+            foreach (BCSCartRoot cart in _engine.BuildConnectedTrainChain().ToArray())
+            {
+                TrainPilot pilot = Of(cart);
+                if (pilot == null || pilot.Zdo == null || pilot.Zdo.GetBool(HoldKey) == hold) continue;
+                pilot._view.ClaimOwnership();
+                pilot.Zdo.Set(HoldKey, hold);
+            }
+        }
+
+        /// <summary>Puts a train on the track again after the server has moved it. This engine leads.</summary>
+        internal void PutOnTrack(string rail, List<BCSCartRoot> carts, List<Vector3> positions, List<Quaternion> rotations)
+        {
+            for (int i = 0; i < carts.Count; i++)
+            {
+                carts[i].GetNetView().ClaimOwnership();
+                carts[i].transform.position = positions[i];
+                carts[i].transform.rotation = rotations[i];
+            }
+            BCSRailPiece piece = BCSRailRegistry.FindById(rail);
+            if (piece == null || !piece.TryGetClosestDistanceOnRail(positions[0], out float distance, out _)) return;
+            bool reversed = _train.DetermineBestReversedForPose(_engine, rail, distance, transform.forward, _engine.IsReversedOnRail());
+            _engine.SetRailPosition(rail, distance, reversed);
+            _train.ApplyCartPoseFromCenter(_engine, rail, distance);
+            _train.ApplyFollowerPositions();
         }
 
         private void OnCancel(long sender)
@@ -184,7 +269,11 @@ namespace RuneRailsMetroMap
                 // Nobody came. The train goes back to its usual service.
                 else if (Owner && Now > Zdo.GetLong(WaitKey)) Clear();
             }
-            if (Owner) RestoreSwitches();
+            if (!Owner) return;
+            RestoreSwitches();
+            if (Route == null || !Route.Halt || _engine.IsRunning() || Zdo.GetBool(TurnKey)) _standsSince = 0f;
+            else if (_standsSince <= 0f) _standsSince = Time.time;
+            else if (Time.time - _standsSince > GiveUpAfter) Clear();
         }
 
         private void FixedUpdate()
@@ -200,6 +289,7 @@ namespace RuneRailsMetroMap
         {
             if (!Owner || !_engine.IsRunning() || _engine.GetActiveEngineId() != _engine.GetCartId()) return;
             ClearOthers();
+            Hold(false);
             ZDO zdo = Zdo;
             RouteLeg leg = Leg;
             bool push = leg != null && leg.Push;
@@ -324,7 +414,7 @@ namespace RuneRailsMetroMap
                 if (step != old) Zdo.Set(StepKey, step);
             }
             bool end = now == leg.StopRail && step >= leg.Passed;
-            if (LastLeg)
+            if (LastLeg && !Route.Halt)
             {
                 if (!Arrived && (end || Vector3.Distance(transform.position, new Vector3(Route.Marker.X, Route.Marker.Y, Route.Marker.Z)) <= Route.Reach))
                 {
@@ -374,7 +464,15 @@ namespace RuneRailsMetroMap
         /// <summary>After a stop at a stop rail or a signal. At the station the trip is over then.</summary>
         internal void Stopped()
         {
-            if (Leg != null && Arrived) Clear();
+            if (Leg == null) return;
+            if (Arrived) Clear();
+            else if (Route.Halt && _stopping)
+            {
+                // Called to this station. It waits here for whoever called it, whatever the stop rail says.
+                Clear();
+                Halt();
+                Hold();
+            }
         }
 
         /// <summary>The track ahead has ended.</summary>
@@ -386,7 +484,7 @@ namespace RuneRailsMetroMap
         }
 
         /// <summary>Whether timers and signals must not start the train now.</summary>
-        internal bool StaysPut() => _engine != null && Waiting && !_engine.IsRunning();
+        internal bool StaysPut() => _engine != null && !_engine.IsRunning() && (Waiting || Zdo != null && Zdo.GetBool(HoldKey));
 
         // Pushing
 

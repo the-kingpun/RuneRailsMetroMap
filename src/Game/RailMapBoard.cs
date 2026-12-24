@@ -167,6 +167,15 @@ namespace RuneRailsMetroMap
             return board != null && board._hovered != null && !board.Ghost ? board : null;
         }
 
+        private static bool IsControl => ZInput.GetKey(KeyCode.LeftControl) || ZInput.GetKey(KeyCode.RightControl);
+
+        /// <summary>Ctrl also makes the player crouch, but not while it is meant for a Rail Map.</summary>
+        public static bool TakesControl()
+        {
+            GameObject hover = IsControl && Player.m_localPlayer != null ? Player.m_localPlayer.GetHoverObject() : null;
+            return hover != null && hover.GetComponentInParent<RailMapBoard>() != null;
+        }
+
         private void Choose()
         {
             if (Time.time - _chosen < 0.5f) return;
@@ -183,14 +192,21 @@ namespace RuneRailsMetroMap
                 ? "<noparse>" + _hovered.Name.Replace("<", "\u2039") + "</noparse>\n" : "";
             string use = _hovered == null || !Trips.Available ? "$rrmm_map_update"
                 : Trips.IsDestination(transform.position, _hovered) ? "$rrmm_trip_cancel" : "$rrmm_trip_go";
+            bool update = _hovered == null || !Trips.Available;
+            string summon = Trips.Available && StationMarker.IsNear(Middle) ? Rules.Help(Right.SummonTrains, "Ctrl + $KEY_Use", "$rrmm_summon") : "";
             return station + Localization.instance.Localize("$rrmm_map" +
-                "\n[<color=yellow><b>$KEY_Use</b></color>] " + use +
-                "\n[<color=yellow><b>Alt + $KEY_Use</b></color>] $rrmm_map_background");
+                Rules.Help(update ? Right.UpdateMap : Right.Destination, "$KEY_Use", use) + summon +
+                Rules.Help(Right.Signs, "Alt + $KEY_Use", "$rrmm_map_background"));
         }
 
         public override bool Interact(Humanoid user, bool hold, bool alt)
         {
             if (hold || !View.IsValid()) return false;
+            if (IsControl)
+            {
+                if (Trips.Available) Summons.Request(Middle);
+                return Trips.Available;
+            }
             if (TrackMarker.IsAlt(alt)) return Toggle(WorldKey);
             if (_hovered != null && Trips.Available) Choose();
             else MapNetwork.RequestRebuild();

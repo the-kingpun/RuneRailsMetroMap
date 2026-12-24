@@ -132,7 +132,7 @@ static class Program
         t = Go(out _, "South", At("t24", -49, 0, 1));
         Check(Text(t.Route).StartsWith("pull Y=1 > s"), "the other branch");
         TrainRoute copy = TrainRoute.Parse(t.Route.ToString());
-        Check(Text(copy) == Text(t.Route) && copy.Station == "South" && copy.Final == "South" && copy.Marker.X == 64 && copy.Reach == 5 && copy.Wait == 60 && Near(copy.Legs[0].Stop.X, t.Route.Legs[0].Stop.X) && TrainRoute.Parse("") == null && TrainRoute.Parse("1|a|b|c|d") == null && TrainRoute.Parse("2|a|b|c|d|e|f|g|h|i|j|k|l|m|n") == null, "a route survives saving");
+        Check(Text(copy) == Text(t.Route) && copy.Station == "South" && copy.Final == "South" && copy.Marker.X == 64 && copy.Reach == 5 && copy.Wait == 60 && Near(copy.Legs[0].Stop.X, t.Route.Legs[0].Stop.X) && TrainRoute.Parse("") == null && TrainRoute.Parse("1|a|b|c|d") == null && TrainRoute.Parse("3|a|b|c|d|e|f|g|h|i|j|k|l|m|n|o") == null, "a route survives saving");
 
         // In from one branch, out of the other.
         t = Go(out _, "South", At("n29", 62, 15.5f, -1, -0.25f));
@@ -202,6 +202,77 @@ static class Program
         t = big.Plan(new[] { new TripStart { Rail = "r0_2500", Position = P(1, 0), Heading = P(1, 0), Behind = 10, Half = 1 } }, 0, far.Map.Stations);
         Console.WriteLine($"trip among 200000 pieces: {watch.ElapsedMilliseconds} ms");
         Check(t.Status == TripStatus.Ok, "a trip in a large network");
+    }
+
+    static void TestSummons()
+    {
+        // A line from -300 to 300 with a switch at 0, and a station at each end of it and in the middle of the branch.
+        RailMapBuilder Net(out BuildResult built, float east = 300)
+        {
+            var b = new RailMapBuilder { StationReach = 10 };
+            Named(b, "t", P(0, 0), P(-300, 0));
+            Switch(b, "Y", P(0, 0), P(4, 0), P(4, -4));
+            Named(b, "n", P(4, 0), P(4 + east, 0));
+            Named(b, "s", P(4, -4), P(4, -304));
+            Named(b, "b", P(-200, 6), P(-200, 200));
+            built = b.Build(Presets(), new[] { M("Red", -20, 0), M("Blue", -200, 100, LineDirection.Both, 0, 1) }, new[] { S("West", -200, 2), S("Middle", 40, 2), S("Nowhere", 0, 500) });
+            return b;
+        }
+        SummonTrain Train(string rail, float x, float z, float hx, bool running = false, bool busy = false, int carts = 3)
+        {
+            float behind = carts * 2 + 1;
+            return new SummonTrain
+            {
+                Engines = new[] { new TripStart { Rail = rail, Position = P(x, z), Heading = P(hx, 0), Behind = behind, Half = 1 } },
+                Offsets = Enumerable.Range(0, carts + 1).Select(i => i * 2f).ToArray(),
+                Carts = Enumerable.Range(0, carts + 1).Select(i => P(x - hx * i * 2, z)).ToArray(), Running = running, Busy = busy
+            };
+        }
+        SummonPlan Call(P3 place, float east, Func<P3, bool> loaded, params SummonTrain[] trains)
+        {
+            RailMapBuilder b = Net(out BuildResult built, east);
+            return b.Summon(place, built.Map.Stations, trains, new[] { place }, loaded ?? (p => P3.Distance(p, place) < 160));
+        }
+        P3 middle = P(38, 3), west = P(-198, 1);
+
+        SummonPlan s = Call(middle, 300, null, Train("t140", -281, 0, -1));
+        Check(s.Status == SummonStatus.Place && s.Route.Halt && s.Route.Station == "Middle" && s.Places.Length == 4 && s.Places.All(p => p.Position.X < 0 && p.Heading.X > 0.9f), "a train from the west is put down in the west");
+        Check(Math.Abs(s.Places[0].Position.X + 60) < 3 && Near(s.Places[3].Position.X, s.Places[0].Position.X - 6), "about 100 m out, with its carts behind");
+        Check(Text(s.Route).StartsWith("pull Y=0 > n1") && Near(s.Route.Legs[0].Stop.X, 40), "it drives in over the switch and halts at the station");
+        s = Call(middle, 300, null, Train("n140", 285, 0, 1));
+        Check(s.Status == SummonStatus.Place && s.Places[0].Position.X > 130 && s.Places[0].Heading.X < -0.9f && s.Places[1].Position.X > s.Places[0].Position.X, "and one from the east in the east, facing the station");
+        s = Call(middle, 60, null, Train("s140", 4, -285, 1));
+        Check(s.Status == SummonStatus.Place && s.Places.All(p => p.Position.X < 0), "a train on the branch comes in over the trunk");
+        s = Call(west, 300, null, Train("t10", -21, 0, -1), Train("n100", 205, 0, -1));
+        Check(s.Train == 0 && s.Status == SummonStatus.Place && s.Places[0].Position.X > -110 && s.Places[0].Position.X < -90, "the nearest train is the one that comes");
+        s = Call(west, 300, p => true, Train("t10", -21, 0, -1));
+        Check(s.Status == SummonStatus.Drive && s.Route.Halt && s.Route.Final == "" && Near(s.Route.Legs[0].Stop.X, -200), "a train that is close enough drives by itself");
+        s = Call(west, 300, null, Train("b50", -200, 107, 1), Train("t10", -21, 0, -1));
+        Check(s.Train == 1, "a train of another line stays where it is");
+        Check(Call(west, 300, null, Train("b50", -200, 107, 1)).Status == SummonStatus.NoTrain, "no train on this line");
+        Check(Call(P(-200, 8), 300, p => P3.Distance(p, P(-200, 8)) < 15, Train("b80", -200, 167, 1)).Status == SummonStatus.NoRoom, "no room where the player's game reaches");
+        Check(Call(P(100, 100), 300, null, Train("t10", -21, 0, -1)).Status == SummonStatus.NoStation && Call(P(0, 498), 300, null, Train("t10", -21, 0, -1)).Status == SummonStatus.NoTrain, "outside of a station, and at one without a track");
+        Check(Call(west, 300, null, Train("t10", -21, 0, -1, false, true)).Status == SummonStatus.Busy, "a train with a player aboard stays");
+        s = Call(west, 300, null, Train("t10", -21, 0, -1, false, true), Train("n100", 205, 0, -1));
+        Check(s.Status == SummonStatus.Place && s.Train == 1, "then the next one comes");
+        s = Call(west, 300, null, Train("t10", -21, 0, -1), Train("t99", -199, 0, -1));
+        Check(s.Status == SummonStatus.Here && s.Train == 1, "a train is at the station already");
+        SummonTrain called = Train("t60", -121, 0, -1, true, true);
+        called.CalledTo = P(-200, 2);
+        Check(Call(west, 300, null, called, Train("t10", -21, 0, -1)).Status == SummonStatus.Coming, "a train is on its way already");
+
+        // Another train stands 70 m out, and somebody else is on the other side.
+        s = Call(middle, 300, null, Train("t140", -281, 0, -1), Train("t15", -31, 0, -1, false, true, 0));
+        Check(s.Status == SummonStatus.Place && s.Train == 0 && s.Places.Last().Position.X > -30, "in front of a train that is in the way");
+        RailMapBuilder net = Net(out BuildResult map);
+        s = net.Summon(middle, map.Map.Stations, new[] { Train("t140", -281, 0, -1) }, new[] { middle, P(-60, 5) }, p => P3.Distance(p, middle) < 160);
+        Check(s.Status == SummonStatus.Place && s.Places.All(p => P3.Distance(p.Position, P(-60, 5)) > 30 && P3.Distance(p.Position, middle) > 60), "not in front of another player");
+        Check(s.Places.All(p => p.Rail != "Y"), "never on a switch");
+
+        Check(string.Join(" ", MaterialList.Parse(" FineWood:2, IronNails : 4 ;Silver, Bad:x,:3, Coal:0").Select(m => m.Key + m.Value)) == "FineWood2 IronNails4 Silver1", "materials from the settings");
+        Check(MaterialList.Parse("").Count == 0 && MaterialList.Parse(null).Count == 0, "no materials");
+        string players = AccessList.Format(new Dictionary<string, string> { { "Steam_123", "Bob; = the 2nd" }, { "Xbox_9", "" } });
+        Check(players == "Steam_123 = Bob  the 2nd; Xbox_9" && AccessList.Contains(players, "123") && AccessList.Contains("123", "Steam_123") && AccessList.Contains(players, "Xbox_9") && !AccessList.Contains(players, "9") && !AccessList.Contains(players, ""), "players with full access");
     }
 
     static void TestTimes()
@@ -401,6 +472,7 @@ static class Program
         Check(string.Join("|", CategoryList.Parse(" Transport, my rails ,, transport")) == "Transport|my rails" && CategoryList.Parse(" ").Single() == "Misc" && CategoryList.Parse("Misc.").Single() == "Misc", "build menu categories");
         TestLabels();
         TestTrips();
+        TestSummons();
         TestTimes();
 
         // A long name on the right-hand station must stay inside.
