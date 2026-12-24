@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.9.0.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.9.1.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 

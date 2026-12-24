@@ -569,6 +569,9 @@ namespace RuneRailsMetroMap
             if (TrainPilot.Of(__instance) == null) __instance.gameObject.AddComponent<TrainPilot>();
         }
 
+        [HarmonyPatch(typeof(BCSCartRailPlacementSnap), "TrySnap"), HarmonyPrefix]
+        private static bool SnapToTrack(BCSCartRailPlacementSnap __instance) => !Summons.KeepsItsPlace(__instance);
+
         [HarmonyPatch(typeof(BCSCartRoot), "StartTrain"), HarmonyPostfix]
         private static void Started(BCSCartRoot __instance) => TrainPilot.Of(__instance)?.Started();
 

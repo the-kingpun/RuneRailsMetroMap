@@ -25,7 +25,10 @@ namespace RuneRailsMetroMap
 
         private static readonly int RailKey = "hl_current_rail_id".GetStableHashCode(), DistanceKey = "hl_distance_on_rail".GetStableHashCode(),
             ReversedKey = "hl_reversed_on_rail".GetStableHashCode(), RunningKey = "hl_running".GetStableHashCode(),
-            HaltingKey = "hl_halting".GetStableHashCode(), ActiveKey = "hl_active_engine_id".GetStableHashCode();
+            HaltingKey = "hl_halting".GetStableHashCode(), ActiveKey = "hl_active_engine_id".GetStableHashCode(),
+            PutDownKey = "rrmm_put_down".GetStableHashCode();
+        /// <summary>For this long, in seconds, a cart that was put down stays where the server put it.</summary>
+        private const long KeepsPlace = 60;
 
         private struct Placed { public ZDOID Id; public Vector3 Position; public Quaternion Rotation; }
 
@@ -34,6 +37,8 @@ namespace RuneRailsMetroMap
         {
             public List<Placed> Carts;
             public string Rail, Route;
+            /// <summary>When the server put it down. Tells the new state of a cart from the old one.</summary>
+            public long PutDownAt;
             public float Until, Ready;
         }
 
@@ -134,8 +139,10 @@ namespace RuneRailsMetroMap
                 answer.Write(engine.m_uid);
                 return;
             }
-            List<Placed> carts = PutDown(train, plan.Places, sender);
+            long now = Now;
+            List<Placed> carts = PutDown(train, plan.Places, sender, now);
             answer.Write(plan.Places[0].Rail);
+            answer.Write(now);
             answer.Write(carts.Count);
             foreach (Placed c in carts)
             {
@@ -143,6 +150,20 @@ namespace RuneRailsMetroMap
                 answer.Write(c.Position);
                 answer.Write(c.Rotation);
             }
+        }
+
+        private static long Now => (long)ZNet.instance.GetTimeSeconds();
+
+        /// <summary>
+        /// Rune Rails moves every cart to one fixed spot of its track piece when it is loaded. That is meant for new carts, and
+        /// pulls a train apart that has just been put down.
+        /// </summary>
+        public static bool KeepsItsPlace(Component cart)
+        {
+            ZNetView view = cart.GetComponent<ZNetView>();
+            if (view == null || !view.IsValid() || ZNet.instance == null) return false;
+            long at = view.GetZDO().GetLong(PutDownKey);
+            return at != 0L && Math.Abs(Now - at) < KeepsPlace;
         }
 
         private static bool CanDrive(ZDO cart) => TrainTracker.IsEngine(cart) && (Front(cart).Length == 0 || Back(cart).Length == 0);
@@ -210,7 +231,7 @@ namespace RuneRailsMetroMap
             return result;
         }
 
-        private static List<Placed> PutDown(List<ZDO> train, CartPlace[] places, long owner)
+        private static List<Placed> PutDown(List<ZDO> train, CartPlace[] places, long owner, long now)
         {
             var result = new List<Placed>();
             for (int i = 0; i < train.Count; i++)
@@ -234,6 +255,7 @@ namespace RuneRailsMetroMap
                 zdo.Set(DistanceKey, place.Along);
                 zdo.Set(ReversedKey, forward == place.Back);
                 zdo.Set(TrainPilot.RouteKey, "");
+                zdo.Set(PutDownKey, now);
                 zdo.SetPosition(to.Position);
                 zdo.SetRotation(to.Rotation);
                 zdo.DataRevision += Ahead;
@@ -266,7 +288,7 @@ namespace RuneRailsMetroMap
             }
             else if (status == SummonStatus.Place)
             {
-                _waiting = new Waiting { Route = package.ReadString(), Rail = package.ReadString(), Carts = new List<Placed>(), Until = Time.time + Timeout };
+                _waiting = new Waiting { Route = package.ReadString(), Rail = package.ReadString(), PutDownAt = package.ReadLong(), Carts = new List<Placed>(), Until = Time.time + Timeout };
                 for (int i = package.ReadInt(); i > 0; i--)
                     _waiting.Carts.Add(new Placed { Id = package.ReadZDOID(), Position = package.ReadVector3(), Rotation = package.ReadQuaternion() });
             }
@@ -295,14 +317,15 @@ namespace RuneRailsMetroMap
                 ZDO zdo = ZDOMan.instance.GetZDO(c.Id);
                 GameObject instance = ZNetScene.instance.FindInstance(c.Id);
                 BCSCartRoot cart = instance != null ? instance.GetComponent<BCSCartRoot>() : null;
-                if (zdo == null || cart == null || Vector3.Distance(zdo.GetPosition(), c.Position) > 4f)
+                if (zdo == null || cart == null || zdo.GetLong(PutDownKey) != _waiting.PutDownAt ||
+                    BCSRailRegistry.FindById(cart.GetCurrentRailId()) == null)
                 {
                     _waiting.Ready = 0f;
                     return;
                 }
                 carts.Add(cart);
             }
-            // The carts look for a track by themselves when they are loaded. Let them finish.
+            // Everything around the train has just been loaded too. Let it settle.
             _waiting.Ready += dt;
             if (_waiting.Ready < Settle || BCSRailRegistry.FindById(_waiting.Rail) == null) return;
             Waiting ready = _waiting;
