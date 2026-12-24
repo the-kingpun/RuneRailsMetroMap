@@ -2,11 +2,15 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.9.7.** See [Updating from 0.1.0](#updating-from-010).
+- **Map:** line colors, stations and moving trains on the world map and on boards you can build
+- **Signs:** station name plaques, pillars, and ETA signs with real travel times
+- **Destination mode:** choose a station on a Rail Map and a train takes you there without stops, also with changes between lines
+- **Cart Remote:** stop the trains around you, or summon the nearest one
+- **Carts:** stripes in the color of their line, your own logo, headlights and tail lights
 
 ## Install
 
-Needs BepInEx, [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/) and Balrond Rune Rails. Put `RuneRailsMetroMap.dll` in `BepInEx/plugins`. In multiplayer, install it on the server and on every player's game.
+A mod manager installs everything that is needed. By hand: this mod needs BepInEx, [Jotunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/) and Balrond Rune Rails. Put `RuneRailsMetroMap.dll` in `BepInEx/plugins`. In multiplayer, install it on the server and on every player's game.
 
 ## Pieces
 
@@ -122,7 +126,7 @@ Power carts have two headlights on the end that leads the train. They are on fro
 
 **Tail lights.** While the headlights are on, the power cart at the other end of the train shows red lights instead. They get brighter while the train stands. Headlight Brightness counts for them too.
 
-A train with several power carts that has not been started since this was added shows neither until its next start.
+A train with several power carts shows neither until it has been started once with this mod installed.
 
 ## Travel times
 
@@ -198,27 +202,6 @@ Lines = Red = #DA291C; Harbor Line = #00A3E0
 
 Changed colors show right away. In multiplayer the server's list counts; edit its file, then use a Rail Map. Markers remember their line by name, so set the markers again after renaming a line.
 
-## Updating from 0.1.0
-
-Nothing has to be rebuilt. Update the server and every player together.
-
-- Line and station markers get the new signs, turned along the track. Line markers run both ways until you change them.
-- Rail Maps become the 4x4 Rail Map. One that was set to another size goes back to 4x4; build a 2x2 or 8x8 in its place if you want that size.
-- Lines you added to `RuneRailsMetroMap.lines.txt` move into the settings by themselves.
-- Use a Rail Map once, so that shared colors and ignored tracks appear.
-
-## Building from source
-
-`dotnet build src -c Release -p:RefDir=<folder>` with a folder that holds copies of these files:
-
-- from `valheim_Data/Managed`: `assembly_valheim.dll`, `assembly_utils.dll`, `assembly_guiutils.dll`, `gui_framework.dll`, `SoftReferenceableAssets.dll`, `Splatform.dll`, `Unity.InputSystem.dll`, `Unity.TextMeshPro.dll`, `netstandard.dll` and the `UnityEngine*.dll` files
-- from `BepInEx/core`: `BepInEx.dll` and `0Harmony.dll`
-- from Balrond Rune Rails 1.1.2: `BalrondRuneRails.dll`
-
-`python3 tools/make_icons.py assets` draws the built-in icons and the wood texture.
-
-`dotnet run --project tests` runs the map logic tests.
-
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE).
+GPL-3.0, see the LICENSE file that comes with the mod. Rune Rails is made by Balrond and is not part of this mod.

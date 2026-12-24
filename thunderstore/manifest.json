@@ -1,0 +1,11 @@
+{
+  "name": "RuneRailsMetroMap",
+  "version_number": "1.0.0",
+  "website_url": "",
+  "description": "A metro map for Balrond Rune Rails: colored lines, named stations and live trains on the map, station signs with travel times, trains that take you to a chosen station, and a remote to summon them.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2333",
+    "ValheimModding-Jotunn-2.30.3",
+    "Balrond-balrond_runerails-1.1.2"
+  ]
+}
