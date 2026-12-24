@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.9.1.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.9.2.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -82,9 +82,10 @@ Click a station on a Rail Map, or point at it and press Use, to send a train the
 - **Departure:** the train leaves as soon as someone takes a seat. The engine's own lever works too. If nobody comes within a minute, the trip is dropped and the train goes back to its usual service. The time can be changed in the settings.
 - **On the way:** the train skips all stop rails and stop signals and sets the switches it needs. They move back behind it. Obstacles, other carts, raised bridges and stopping the train by hand still stop it.
 - **At the station:** as soon as the engine is within the station search radius of the marker, you get a message and stops count again. The train drives on to the next stop rail or active stop signal, so the station needs one, and it has to be inside that radius. Without one the train does not halt there.
-- **To cancel**, choose the same station again before the train leaves.
+- **To cancel**, choose the same station again before the train leaves. Summoning the train also cancels its trip.
+- **A trip that gets stuck** ends by itself once the train has not moved for the time of the Transfer Departure Timer, 5 minutes unless changed.
 
-**Changing trains.** Each train stays on its own line. If the station is on another line, the train goes to the nearest station where you can change, with as few changes in total as possible. When you arrive, a message names the line to change to, and a train of that line is sent on in the same way. It waits 5 minutes for you to take a seat, which can be changed in the settings. If no train of that line stands at the station yet, the next one that stops there within 10 minutes is used. This repeats until you reach the station you chose.
+**Changing trains.** Each train stays on its own line. If the station is on another line, the train goes to the nearest station where you can change, with as few changes in total as possible. When you arrive, a message names the line to change to, and a train of that line is sent on in the same way. It waits 5 minutes for you to take a seat, which can be changed in the settings. If no train of that line stands at the station yet, the next one that stops there within the same 5 minutes is used. This repeats until you reach the station you chose.
 
 If a train of the right line is missing where you start, a message says so. If there is no way at all, it says "No route currently possible".
 
@@ -103,8 +104,8 @@ Use the Cart Remote's secondary attack inside the search radius of a station mar
 
 - **Which train:** the nearest one, along the track, on the line of the track that you stand closest to. It can be anywhere in the world.
 - **How it comes:** a train up to 250 m away drives in by itself, if it can do so without turning around. Any other is moved to a stretch of track about 100 m outside of the station and drives in from there. It appears at least 60 m away from every player where the track allows it, never on a switch, crossing or bridge, and on the side it really was on if there is room. Cargo stays in its carts.
-- **At the station** it halts at the platform's stop rail, or beside the marker, and waits until someone starts it. On the way it sets the switches it needs.
-- **Never taken:** trains with a player aboard, and trains that are on a trip in destination mode. The next one comes instead.
+- **At the station** it halts at the stop rail closest to you, or right beside you if the line has none there, and waits until someone starts it. From a Rail Map, the place of the map counts. On the way it sets the switches it needs.
+- **Never taken:** trains with a player aboard. The next one comes instead. If the train was on a trip in destination mode with nobody aboard, that trip is cancelled.
 - A message says so when there is no train on the line, when all are in use, when one is already there or on its way, and when the track is blocked or too short for the train.
 
 ## Line colors on carts
@@ -137,7 +138,7 @@ A Rail Map sends an imaginary train along the real track, both ways from every s
 | Map Object Line Thickness | 100 | Percent, 50 to 300 |
 | Line Color Stripe on Carts | true | Turns the stripes on carts on or off |
 | Departure Timer | 1 | Minutes that a train waits for someone to take a seat in [destination mode](#destination-mode). On a server, the server's setting counts |
-| Transfer Departure Timer | 5 | The same for the next train when you change lines |
+| Transfer Departure Timer | 5 | The same for the next train when you change lines. Also how long to look out for that train, and how long a train on a trip may stand still before the trip ends |
 | Build menu categories | empty | Categories that show these pieces, with commas in between, such as `Transport, Decor`. A new name becomes a new category. Empty means Misc |
 | Default color for undefined rail lines | #404040 | Hex color |
 | Station search radius | 20 | On a server, the server's setting counts. How far, in metres, maps and signs look for station and line markers, and how close a line must come to a station to stop there (1 to 60) |

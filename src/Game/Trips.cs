@@ -19,8 +19,8 @@ namespace RuneRailsMetroMap
         private const float TrainDistance = 40f;
         private const int MostTrains = 8, MostEngines = 4;
 
-        /// <summary>How long to look out for the next train at a transfer station, in seconds, and how often.</summary>
-        private const float Patience = 600f, LookInterval = 1f, MessageTime = 4f;
+        /// <summary>How often to look out for the next train at a transfer station, in seconds, and how long to show the arrival first.</summary>
+        private const float LookInterval = 1f, MessageTime = 4f;
         /// <summary>Asks again after this many seconds when the same trains are still there.</summary>
         private const float AskInterval = 30f;
         /// <summary>A player this far from the transfer station, in metres, has gone elsewhere.</summary>
@@ -127,7 +127,7 @@ namespace RuneRailsMetroMap
             _transfer = route.Changes == 0 ? null : new Transfer
             {
                 Station = route.Final, Position = route.FinalPosition, NextLine = route.NextLine, Changes = route.Changes - 1,
-                Place = new Vector3(route.Marker.X, route.Marker.Y, route.Marker.Z), Until = Time.time + Patience
+                Place = new Vector3(route.Marker.X, route.Marker.Y, route.Marker.Z), Until = Time.time + Settings.TransferTimer.Value * 60f
             };
         }
 

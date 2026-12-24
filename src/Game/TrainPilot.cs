@@ -22,12 +22,12 @@ namespace RuneRailsMetroMap
         private const float SwitchClear = 8f;
         private const float TurnPause = 1.5f;
         /// <summary>A train that was called and stands still for this long, in seconds, does not come any more.</summary>
-        private const float GiveUpAfter = 20f;
+        private const int GiveUpAfter = 20;
 
         internal static readonly int RouteKey = "rrmm_route".GetStableHashCode();
         private static readonly int LegKey = "rrmm_leg".GetStableHashCode(),
             StepKey = "rrmm_step".GetStableHashCode(), PushKey = "rrmm_push".GetStableHashCode(), TurnKey = "rrmm_turn".GetStableHashCode(),
-            WaitKey = "rrmm_wait".GetStableHashCode(), ArrivedKey = "rrmm_arrived".GetStableHashCode(), HoldKey = "rrmm_hold".GetStableHashCode();
+            WaitKey = "rrmm_wait".GetStableHashCode(), ArrivedKey = "rrmm_arrived".GetStableHashCode(), HoldKey = "rrmm_hold".GetStableHashCode(), StandsKey = "rrmm_stands".GetStableHashCode();
 
         private struct MovedSwitch { public BCSRailPiece Rail; public BCSRailSwitchDirection Before; }
 
@@ -39,7 +39,8 @@ namespace RuneRailsMetroMap
         private readonly List<MovedSwitch> _moved = new List<MovedSwitch>();
         private readonly HashSet<string> _set = new HashSet<string>();
         private bool _stopping, _justArrived;
-        private float _turnAt, _nextLook, _standsSince;
+        private float _turnAt, _nextLook;
+        private Vector3 _place;
 
         public static TrainPilot Of(Component cart) => cart != null ? cart.GetComponent<TrainPilot>() : null;
 
@@ -53,6 +54,7 @@ namespace RuneRailsMetroMap
                 enabled = false;
                 return;
             }
+            _place = transform.position;
             _view.Register<string, string>(RpcSetTrip, OnSetTrip);
             _view.Register(RpcCancel, OnCancel);
             _view.Register(RpcDepart, OnDepart);
@@ -118,7 +120,9 @@ namespace RuneRailsMetroMap
         private void OnSetTrip(long sender, string route, string rail)
         {
             if (!Owner) return;
-            if (_engine.IsRunning() || _engine.GetCurrentRailId() != rail || !_engine.CanBeDominantEngine())
+            // On its way to someone who has called it, although it may not have set off yet.
+            bool called = Route != null && Route.Halt;
+            if (called || _engine.IsRunning() || _engine.GetCurrentRailId() != rail || !_engine.CanBeDominantEngine())
             {
                 Trips.Tell(sender, "$rrmm_trip_left");
                 return;
@@ -172,7 +176,6 @@ namespace RuneRailsMetroMap
             zdo.Set(StepKey, 0);
             zdo.Set(WaitKey, 0L);
             zdo.Set(ArrivedKey, false);
-            _standsSince = 0f;
             // Sets off after a short pause, like after a turn.
             zdo.Set(TurnKey, true);
         }
@@ -271,9 +274,29 @@ namespace RuneRailsMetroMap
             }
             if (!Owner) return;
             RestoreSwitches();
-            if (Route == null || !Route.Halt || _engine.IsRunning() || Zdo.GetBool(TurnKey)) _standsSince = 0f;
-            else if (_standsSince <= 0f) _standsSince = Time.time;
-            else if (Time.time - _standsSince > GiveUpAfter) Clear();
+            Expire();
+        }
+
+        /// <summary>
+        /// Ends a trip when the train does not get anywhere, for whatever reason. The time is saved with the train, so it
+        /// also passes while nobody is near.
+        /// </summary>
+        private void Expire()
+        {
+            bool moved = Vector3.Distance(transform.position, _place) > 0.5f;
+            if (moved) _place = transform.position;
+            long since = Zdo.GetLong(StandsKey);
+            // A train that waits for its passenger has a time of its own.
+            if (Route == null || Waiting || moved)
+            {
+                if (since != 0L) Zdo.Set(StandsKey, 0L);
+            }
+            else if (since == 0L) Zdo.Set(StandsKey, Now);
+            else if (Now - since > (Route.Halt ? GiveUpAfter : Settings.TransferTimer.Value * 60))
+            {
+                if (!Route.Halt) Say("$rrmm_trip_expired");
+                GiveUp();
+            }
         }
 
         private void FixedUpdate()
@@ -316,12 +339,17 @@ namespace RuneRailsMetroMap
 
         private void Clear()
         {
-            ZDO zdo = Zdo;
-            if (zdo == null) return;
+            if (Zdo != null) ClearTrip(Zdo);
+        }
+
+        /// <summary>For a train that may not be loaded.</summary>
+        internal static void ClearTrip(ZDO zdo)
+        {
             zdo.Set(RouteKey, "");
             zdo.Set(WaitKey, 0L);
             zdo.Set(TurnKey, false);
             zdo.Set(ArrivedKey, false);
+            zdo.Set(StandsKey, 0L);
         }
 
         /// <summary>Ends the trip early. A train that is being pushed cannot simply carry on, so that one stops.</summary>

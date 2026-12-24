@@ -13,7 +13,7 @@ namespace RuneRailsMetroMap.Core
         public float[] Offsets = { 0f };
         public P3[] Carts = new P3[0];
         public bool Running;
-        /// <summary>Somebody is aboard, or it is on a trip for somebody.</summary>
+        /// <summary>Somebody is aboard.</summary>
         public bool Busy;
         /// <summary>The station marker that it has already been called to.</summary>
         public P3? CalledTo;
@@ -53,6 +53,10 @@ namespace RuneRailsMetroMap.Core
         private const float DriveDistance = 250f;
         /// <summary>Other carts this close to a track, in metres, are in the way.</summary>
         private const float CartInWay = 2.2f;
+        /// <summary>A train with a cart this close to the place where it should halt, in metres, is there.</summary>
+        private const float AtTarget = 3f;
+        /// <summary>A stop on another track than the player's counts as this much farther away, in metres.</summary>
+        private const float OtherTrack = 4f, SignalReach = 12f;
 
         private struct Target { public int Edge, Line; public float Along; }
 
@@ -77,30 +81,27 @@ namespace RuneRailsMetroMap.Core
             plan.Line = targets[0].Line;
 
             var near = new List<KeyValuePair<float, int>>();
-            var target = new Target[trains.Count];
-            var side = new int[trains.Count];
-            var starts = trains.Select(t => t.Engines.Select(StartOf).FirstOrDefault(s => s != null)).ToArray();
+            var line = new int[trains.Count];
+            var starts = trains.Select(t => t.Engines.Select(StartOf).ToArray()).ToArray();
             foreach (Target t in targets)
             {
                 Dictionary<int, KeyValuePair<float, int>> distances = Distances(t);
                 for (int i = 0; i < trains.Count; i++)
                 {
-                    if (starts[i] == null || near.Exists(n => n.Value == i) || !distances.TryGetValue(starts[i].Step.Edge, out var d)) continue;
+                    Visit start = starts[i].FirstOrDefault(s => s != null);
+                    if (start == null || near.Exists(n => n.Value == i) || !distances.TryGetValue(start.Step.Edge, out var d)) continue;
                     near.Add(new KeyValuePair<float, int>(d.Key, i));
-                    target[i] = t;
-                    side[i] = d.Value;
+                    line[i] = t.Line;
                 }
             }
             near.Sort((a, b) => a.Key.CompareTo(b.Key));
 
             foreach (int i in near.Select(n => n.Value))
             {
-                SummonTrain train = trains[i];
-                bool coming = train.CalledTo.HasValue && P3.Distance(train.CalledTo.Value, marker) < 1f;
-                if (!coming && (train.Busy || !train.Engines.Any(e => P3.Distance(e.Position, marker) <= StationReach))) continue;
-                plan.Status = coming ? SummonStatus.Coming : SummonStatus.Here;
+                if (!trains[i].CalledTo.HasValue || P3.Distance(trains[i].CalledTo.Value, marker) >= 1f) continue;
+                plan.Status = SummonStatus.Coming;
                 plan.Train = i;
-                plan.Line = target[i].Line;
+                plan.Line = line[i];
                 return plan;
             }
 
@@ -112,27 +113,37 @@ namespace RuneRailsMetroMap.Core
                     if (plan.Status == SummonStatus.NoTrain) plan.Status = SummonStatus.Busy;
                     continue;
                 }
-                if (n.Key <= DriveDistance && train.Carts.All(loaded))
+                bool inside = train.Engines.Any(e => P3.Distance(e.Position, marker) <= StationReach);
+                List<Target> own = targets.FindAll(t => t.Line == line[n.Value]);
+                P3 best = PointAt(_edges[own[0].Edge].Path, own[0].Along, out _);
+                bool there = train.Carts.Any(c => P3.Distance(c, best) <= AtTarget);
+                if (!there && n.Key <= DriveDistance && train.Carts.All(loaded))
+                    // One that has stopped somewhere else in the station comes only for the platform of the player.
+                    foreach (Target t in inside ? own.Take(1) : own)
+                        if (DriveTo(plan, train, starts[n.Value], t))
+                        {
+                            plan.Status = SummonStatus.Drive;
+                            break;
+                        }
+                if (plan.Route == null && (there || inside))
                 {
-                    Trip trip = Plan(train.Engines, station, stations);
-                    if (trip.Status == TripStatus.Ok && trip.Route.Legs.Count == 1)
-                    {
-                        plan.Status = SummonStatus.Drive;
-                        plan.Engine = trip.Engine;
-                        plan.Line = trip.OwnLine;
-                        plan.Route = trip.Route;
-                    }
+                    plan.Status = SummonStatus.Here;
+                    plan.Train = n.Value;
+                    plan.Line = line[n.Value];
+                    return plan;
                 }
                 if (plan.Route == null)
                 {
                     var others = trains.Where(t => t != train).SelectMany(t => t.Carts).ToList();
-                    Target t = target[n.Value];
-                    // From the side where the train really is, when there is room.
-                    if (PutDown(plan, train, t, side[n.Value], others, players, loaded) || PutDown(plan, train, t, 1 - side[n.Value], others, players, loaded))
+                    int at = starts[n.Value].First(s => s != null).Step.Edge;
+                    foreach (Target t in own)
                     {
+                        // From the side where the train really is, when there is room.
+                        int side = Distances(t).TryGetValue(at, out var d) ? d.Value : 0;
+                        if (!PutDown(plan, train, t, side, others, players, loaded) && !PutDown(plan, train, t, 1 - side, others, players, loaded)) continue;
                         plan.Status = SummonStatus.Place;
                         plan.Engine = 0;
-                        plan.Line = t.Line;
+                        break;
                     }
                 }
                 if (plan.Route == null)
@@ -141,6 +152,7 @@ namespace RuneRailsMetroMap.Core
                     continue;
                 }
                 plan.Train = n.Value;
+                plan.Line = line[n.Value];
                 plan.Route.Station = stations[station].Name;
                 plan.Route.Marker = marker;
                 plan.Route.Reach = StationReach;
@@ -151,32 +163,57 @@ namespace RuneRailsMetroMap.Core
             return plan;
         }
 
+        /// <summary>The way for a train that can get to a place without changing direction.</summary>
+        private bool DriveTo(SummonPlan plan, SummonTrain train, Visit[] starts, Target target)
+        {
+            var goals = new Dictionary<int, List<Goal>>();
+            Add(goals, target.Edge, new Goal { Along = target.Along });
+            var reached = new Dictionary<int, Reached>();
+            for (int e = 0; e < starts.Length; e++)
+                if (starts[e] != null) Explore(starts[e], train.Engines[e], e, target.Line, goals, reached);
+            if (!reached.TryGetValue(0, out Reached best)) return false;
+            TrainRoute route = RouteOf(best, train.Engines[best.Engine]);
+            if (route.Legs.Count != 1) return false;
+            plan.Route = route;
+            plan.Engine = best.Engine;
+            return true;
+        }
+
         /// <summary>
-        /// The places where a train can stop at a station, on the lines of the track that is closest to the player. That
-        /// track itself comes first.
+        /// The places where a train can halt at a station, on the lines of the track that is closest to the player, best
+        /// first. That is the stop rail nearest to the player, and without one the track beside the player. It must not be
+        /// the spot nearest to the station marker: in a large station that can be on or before a switch, away from the
+        /// platforms.
         /// </summary>
         private List<Target> TargetsAt(int station, P3 place)
         {
             P3 marker = _stationMarkers[station];
-            int closest = -1;
-            float best = float.MaxValue;
+            var inside = new List<KeyValuePair<float, int>>();
             for (int i = 0; i < _edges.Count; i++)
             {
                 Edge e = _edges[i];
                 if (P3.Distance(e.Path[0], marker) - e.Length > StationReach || Geometry.ClosestOnPath(e.Path, marker, out _, out _) > StationReach) continue;
-                float d = Geometry.ClosestOnPath(e.Path, place, out _, out _);
-                if (d >= best || !_spots[station].Exists(s => HasColor(e.Section, s.Color))) continue;
-                best = d;
-                closest = e.Section;
+                if (!_spots[station].Exists(s => HasColor(e.Section, s.Color))) continue;
+                inside.Add(new KeyValuePair<float, int>(Geometry.ClosestOnPath(e.Path, place, out _, out _), i));
             }
-            if (closest < 0) return new List<Target>();
-            return _spots[station].Where(s => HasColor(closest, s.Color))
-                .OrderBy(s => s.Section == closest ? 0 : 1)
-                .Select(s =>
-                {
-                    Goal goal = GoalAt(s, marker, out int edge);
-                    return new Target { Edge = edge, Along = goal.Along, Line = s.Color };
-                }).ToList();
+            var targets = new List<Target>();
+            if (inside.Count == 0) return targets;
+            int closest = _edges[inside.OrderBy(i => i.Key).First().Value].Section;
+            foreach (int line in _spots[station].Select(s => s.Color).Where(c => HasColor(closest, c)).Distinct())
+            {
+                var free = inside.Where(i => HasColor(_edges[i.Value].Section, line) && !_edges[i.Value].Info.KeepClear)
+                    .OrderBy(i => i.Key + (_edges[i.Value].Section == closest ? 0f : OtherTrack)).ToList();
+                // A signal can also guard a switch, so it only counts where the player is waiting.
+                var stops = free.Where(i => _edges[i.Value].Info.Stop == StopKind.Stop)
+                    .Concat(free.Where(i => _edges[i.Value].Info.Stop == StopKind.Signal && i.Key <= SignalReach));
+                foreach (var i in stops.Take(4))
+                    targets.Add(new Target { Edge = i.Value, Along = _edges[i.Value].Length / 2f, Line = line });
+                if (free.Count == 0) continue;
+                Edge beside = _edges[free[0].Value];
+                Geometry.ClosestOnPath(beside.Path, place, out _, out float along);
+                targets.Add(new Target { Edge = free[0].Value, Along = along, Line = line });
+            }
+            return targets;
         }
 
         /// <summary>

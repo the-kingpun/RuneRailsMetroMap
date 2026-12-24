@@ -449,6 +449,7 @@ namespace RuneRailsMetroMap
                 { "rrmm_trip_arrived", "Arrived at" },
                 { "rrmm_trip_lost", "The train has left its route. Trip cancelled." },
                 { "rrmm_trip_blocked", "The track ends here. Trip cancelled." },
+                { "rrmm_trip_expired", "The train has stood still for too long. Trip cancelled." },
                 { "rrmm_trip_left", "The train has just left" },
                 { "rrmm_trip_moving", "Wait until the train has stopped" },
                 { "rrmm_trip_notrain", "No train with an engine nearby" },

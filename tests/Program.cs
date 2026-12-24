@@ -238,7 +238,7 @@ static class Program
         SummonPlan s = Call(middle, 300, null, Train("t140", -281, 0, -1));
         Check(s.Status == SummonStatus.Place && s.Route.Halt && s.Route.Station == "Middle" && s.Places.Length == 4 && s.Places.All(p => p.Position.X < 0 && p.Heading.X > 0.9f), "a train from the west is put down in the west");
         Check(Math.Abs(s.Places[0].Position.X + 60) < 3 && Near(s.Places[3].Position.X, s.Places[0].Position.X - 6), "about 100 m out, with its carts behind");
-        Check(Text(s.Route).StartsWith("pull Y=0 > n1") && Near(s.Route.Legs[0].Stop.X, 40), "it drives in over the switch and halts at the station");
+        Check(Text(s.Route).StartsWith("pull Y=0 > n1") && Near(s.Route.Legs[0].Stop.X, 38), "it drives in over the switch and halts beside the player");
         s = Call(middle, 300, null, Train("n140", 285, 0, 1));
         Check(s.Status == SummonStatus.Place && s.Places[0].Position.X > 130 && s.Places[0].Heading.X < -0.9f && s.Places[1].Position.X > s.Places[0].Position.X, "and one from the east in the east, facing the station");
         s = Call(middle, 60, null, Train("s140", 4, -285, 1));
@@ -246,7 +246,7 @@ static class Program
         s = Call(west, 300, null, Train("t10", -21, 0, -1), Train("n100", 205, 0, -1));
         Check(s.Train == 0 && s.Status == SummonStatus.Place && s.Places[0].Position.X > -110 && s.Places[0].Position.X < -90, "the nearest train is the one that comes");
         s = Call(west, 300, p => true, Train("t10", -21, 0, -1));
-        Check(s.Status == SummonStatus.Drive && s.Route.Halt && s.Route.Final == "" && Near(s.Route.Legs[0].Stop.X, -200), "a train that is close enough drives by itself");
+        Check(s.Status == SummonStatus.Drive && s.Route.Halt && s.Route.Final == "" && Near(s.Route.Legs[0].Stop.X, -198), "a train that is close enough drives by itself");
         s = Call(west, 300, null, Train("b50", -200, 107, 1), Train("t10", -21, 0, -1));
         Check(s.Train == 1, "a train of another line stays where it is");
         Check(Call(west, 300, null, Train("b50", -200, 107, 1)).Status == SummonStatus.NoTrain, "no train on this line");
@@ -264,6 +264,27 @@ static class Program
         // Another train stands 70 m out, and somebody else is on the other side.
         s = Call(middle, 300, null, Train("t140", -281, 0, -1), Train("t15", -31, 0, -1, false, true, 0));
         Check(s.Status == SummonStatus.Place && s.Train == 0 && s.Places.Last().Position.X > -30, "in front of a train that is in the way");
+        // A hub: the marker stands at the switch where the line splits into two platforms. The stop rails are farther in.
+        SummonPlan Hub(P3 place, StopKind kind, StopKind entry, params SummonTrain[] trains)
+        {
+            var b = new RailMapBuilder { StationReach = 25 };
+            Named(b, "t", P(0, 0), P(-300, 0), i => i == 1 ? new PieceInfo { Stop = entry } : null);
+            Switch(b, "Y", P(0, 0), P(4, 0), P(4, -4));
+            Named(b, "n", P(4, 0), P(104, 0), i => i == 6 ? new PieceInfo { Stop = kind } : null);
+            Named(b, "s", P(4, -4), P(104, -4), i => i == 6 ? new PieceInfo { Stop = kind } : null);
+            BuildResult built = b.Build(Presets(), new[] { M("Red", -20, 0) }, new[] { S("Hub", 2, 1) });
+            return b.Summon(place, built.Map.Stations, trains, new[] { place }, p => P3.Distance(p, place) < 160);
+        }
+        SummonTrain far = Train("t140", -281, 0, 1);
+        s = Hub(P(14, -6), StopKind.Stop, StopKind.None, far);
+        Check(s.Status == SummonStatus.Place && Text(s.Route) == "pull Y=1 > s6", "a hub: past the switch, to the stop rail of the player's platform");
+        Check(Text(Hub(P(14, 2), StopKind.Stop, StopKind.Signal, far).Route) == "pull Y=0 > n6", "and to the other platform, past the signal before the switch");
+        s = Hub(P(14, -6), StopKind.None, StopKind.Signal, far);
+        Check(Text(s.Route).StartsWith("pull Y=1 > s") && Near(s.Route.Legs[0].Stop.X, 14), "a hub without stop rails: beside the player");
+        s = Hub(P(14, -6), StopKind.Stop, StopKind.None, Train("t1", -3, 0, 1));
+        Check(s.Status == SummonStatus.Drive && Text(s.Route) == "pull Y=1 > s6", "a train that stands before the switch drives the rest of the way");
+        Check(Hub(P(14, -6), StopKind.Stop, StopKind.None, Train("s6", 17, -4, 1)).Status == SummonStatus.Here, "one at the platform is there");
+
         RailMapBuilder net = Net(out BuildResult map);
         s = net.Summon(middle, map.Map.Stations, new[] { Train("t140", -281, 0, -1) }, new[] { middle, P(-60, 5) }, p => P3.Distance(p, middle) < 160);
         Check(s.Status == SummonStatus.Place && s.Places.All(p => P3.Distance(p.Position, P(-60, 5)) > 30 && P3.Distance(p.Position, middle) > 60), "not in front of another player");

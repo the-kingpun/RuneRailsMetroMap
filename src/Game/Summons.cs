@@ -223,10 +223,8 @@ namespace RuneRailsMetroMap
             foreach (ZDO z in train)
             {
                 TrainRoute route = TrainRoute.Parse(z.GetString(TrainPilot.RouteKey));
-                // A train that was called and has been stopped on the way is free again.
-                if (route == null || route.Halt && !result.Running) continue;
-                result.Busy = true;
-                if (route.Halt) result.CalledTo = route.Marker;
+                // Calling a train ends the trip it was sent on, unless somebody is aboard.
+                if (route != null && route.Halt && result.Running) result.CalledTo = route.Marker;
             }
             return result;
         }
@@ -254,7 +252,7 @@ namespace RuneRailsMetroMap
                 zdo.Set(RailKey, place.Rail);
                 zdo.Set(DistanceKey, place.Along);
                 zdo.Set(ReversedKey, forward == place.Back);
-                zdo.Set(TrainPilot.RouteKey, "");
+                TrainPilot.ClearTrip(zdo);
                 zdo.Set(PutDownKey, now);
                 zdo.SetPosition(to.Position);
                 zdo.SetRotation(to.Rotation);
@@ -274,6 +272,8 @@ namespace RuneRailsMetroMap
         {
             MapNetwork.AnswerArrived();
             var status = (SummonStatus)package.ReadInt();
+            // Whoever calls a train does not wait for the next one of an earlier trip any more.
+            if (status >= SummonStatus.Here) Trips.Reset();
             string text = package.ReadString();
             if (status == SummonStatus.Here)
             {

@@ -73,6 +73,7 @@ namespace RuneRailsMetroMap
                 "On a server, the server's setting counts.", minutes, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             TransferTimer = config.Bind("Destination mode", "Transfer Departure Timer", 5, new ConfigDescription(
                 "The same for the next train of a trip, when passengers have to change to another line. " +
+                "A trip also ends when its train has not moved for this long. " +
                 "On a server, the server's setting counts.", minutes, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             BuildCategories = config.Bind("General", "Build menu categories", "", new ConfigDescription(
                 "Categories of the build menu that show the pieces of this mod, with commas in between, as in " +
