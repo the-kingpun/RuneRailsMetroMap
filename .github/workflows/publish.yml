@@ -1,0 +1,43 @@
+# Sends the zip of a new GitHub release to Thunderstore. See BUILDING.md.
+name: Publish to Thunderstore
+
+on:
+  release:
+    # Not for drafts and pre-releases.
+    types: [released]
+  # The "Run workflow" button only checks the token. It publishes nothing.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: thunderstore
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the token
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          THUNDERSTORE_TOKEN: ${{ secrets.THUNDERSTORE_TOKEN }}
+        run: python3 tools/publish.py check
+
+      - name: Download the zip of the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.zip' --dir release
+
+      - name: Publish
+        if: github.event_name == 'release'
+        env:
+          THUNDERSTORE_TOKEN: ${{ secrets.THUNDERSTORE_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: python3 tools/publish.py publish "$TAG" release
