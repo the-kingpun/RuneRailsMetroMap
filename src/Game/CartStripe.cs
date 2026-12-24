@@ -8,7 +8,8 @@ using UnityEngine;
 namespace RuneRailsMetroMap
 {
     /// <summary>
-    /// A stripe around a train cart in the color of the line it is on, or one band for each line where several share the track. Every player's game paints its own, from the map.
+    /// A stripe around a train cart in the color of the line it is on, or one band for each line where several share the track,
+    /// and the system logo in the middle of both sides. Every player's game paints its own, from the map.
     /// </summary>
     public sealed class CartStripe : MonoBehaviour
     {
@@ -20,12 +21,17 @@ namespace RuneRailsMetroMap
         private const float Bottom = 0.705f, Top = 0.807f, Thick = 0.03f;
         private const float SideX = 0.62f, SideLength = 1.62f, EndLength = 0.98f, FrontZ = 0.89f, BackZ = -0.915f;
 
+        /// <summary>The logo is higher than the stripe, and stays between the wheel guards and the top of the side. Wide ones get longer.</summary>
+        private const float LogoHeight = 0.28f, LogoLength = 0.84f, LogoLift = 0.005f, LogoUnits = 500f, LogoDistance = 100f;
+
         /// <summary>The bands and the paint are the same for all carts. A band goes by how many there are and its number.</summary>
         private static readonly Dictionary<Vector2Int, Mesh> Meshes = new Dictionary<Vector2Int, Mesh>();
         private static readonly Dictionary<int, Material> Paints = new Dictionary<int, Material>();
 
         private ZNetView _view;
         private readonly List<MeshRenderer> _bands = new List<MeshRenderer>();
+        private readonly LogoImage[] _logos = new LogoImage[2];
+        private GameObject _sides;
         private Vector3 _lookedAt;
         private int _revision = -1;
         private int[] _lines = new int[0];
@@ -50,13 +56,45 @@ namespace RuneRailsMetroMap
                 _lines = MapNetwork.Map.LinesAt(RailGeometry.ToP3(_lookedAt), OnTrack);
             }
             List<LinePreset> presets = MapNetwork.Map.Presets;
-            bool show = Settings.Enabled.Value && Settings.CartStripes.Value && System.Array.TrueForAll(_lines, l => l < presets.Count);
-            int count = show ? _lines.Length : 0;
+            bool onLine = Settings.Enabled.Value && _lines.Length > 0 && System.Array.TrueForAll(_lines, l => l < presets.Count);
+            ShowLogo(onLine && Settings.CartLogo.Value);
+            int count = onLine && Settings.CartStripes.Value ? _lines.Length : 0;
             if (_bands.Count != count) Create(count);
             for (int i = 0; i < count; i++)
             {
                 Material paint = PaintOf(presets[_lines[i]].Color);
                 if (_bands[i].sharedMaterial != paint) _bands[i].sharedMaterial = paint;
+            }
+        }
+
+        private void ShowLogo(bool show)
+        {
+            Camera camera = Utils.GetMainCamera();
+            show = show && camera != null && Vector3.Distance(camera.transform.position, transform.position) < LogoDistance;
+            if (show && _sides == null) CreateLogo();
+            if (_sides != null && _sides.activeSelf != show) _sides.SetActive(show);
+            if (!show) return;
+            foreach (LogoImage logo in _logos)
+            {
+                // The stripe can have any color and the cart is dark, so this is the logo for dark signs.
+                if (logo.Refresh(true)) logo.Place(Vector2.zero);
+                logo.Draw(WorldUi.Light());
+            }
+        }
+
+        private void CreateLogo()
+        {
+            _sides = new GameObject("rrmm_logo") { layer = gameObject.layer };
+            _sides.transform.SetParent(transform, false);
+            Vector2 room = new Vector2(LogoLength, LogoHeight) * LogoUnits;
+            for (int i = 0; i < _logos.Length; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                RectTransform front = WorldUi.Canvas("Side", _sides.transform, room, LogoUnits);
+                front.localPosition = new Vector3(side * (SideX + LogoLift), (Bottom + Top) / 2f, 0.01f);
+                // The front of a canvas is its -Z side.
+                front.localRotation = Quaternion.Euler(0f, -90f * side, 0f);
+                _logos[i] = new LogoImage(front, room);
             }
         }
 

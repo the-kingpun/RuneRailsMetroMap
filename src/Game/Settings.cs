@@ -21,6 +21,7 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<int> MainMapLineSize;
         public static ConfigEntry<int> BoardLineSize;
         public static ConfigEntry<bool> CartStripes;
+        public static ConfigEntry<bool> CartLogo;
         public static ConfigEntry<int> DepartureTimer;
         public static ConfigEntry<int> TransferTimer;
         public static ConfigEntry<string> BuildCategories;
@@ -67,6 +68,8 @@ namespace RuneRailsMetroMap
                 new ConfigDescription("Thickness of the rail lines on Rail Maps, in percent.", size));
             CartStripes = config.Bind("General", "Line Color Stripe on Carts", true,
                 "Paints a stripe around every train cart in the color of the line it is on. Carts on track without a line stay as they are.");
+            CartLogo = config.Bind("General", "System Logo on Carts", true,
+                "Shows the system logo on both sides of every train cart, in the middle of the stripe. Carts on track without a line stay as they are.");
             var minutes = new AcceptableValueRange<int>(1, 60);
             DepartureTimer = config.Bind("Destination mode", "Departure Timer", 1, new ConfigDescription(
                 "How many minutes a train waits for someone to take a seat after a station was chosen on a Rail Map. " +

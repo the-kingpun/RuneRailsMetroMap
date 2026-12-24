@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.9.3.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.9.4.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -110,7 +110,7 @@ Use the Cart Remote's secondary attack inside the search radius of a station mar
 
 ## Line colors on carts
 
-Every train cart has a stripe around it in the color of the line it is on, and changes it on the way. Where several lines share the track, it is split into horizontal bands, one for each line. On track without a line, or before a Rail Map has been used, carts look as they always do.
+Every train cart has a stripe around it in the color of the line it is on, and changes it on the way. Where several lines share the track, it is split into horizontal bands, one for each line. The [system logo](#system-logo) is in the middle of the stripe on both sides. On track without a line, or before a Rail Map has been used, carts look as they always do.
 
 ## Travel times
 
@@ -137,6 +137,7 @@ A Rail Map sends an imaginary train along the real track, both ways from every s
 | Main Map Line Thickness | 100 | Percent, 50 to 300. Also for the corner map |
 | Map Object Line Thickness | 100 | Percent, 50 to 300 |
 | Line Color Stripe on Carts | true | Turns the stripes on carts on or off |
+| System Logo on Carts | true | Turns the logo on the sides of carts on or off. It also works without the stripes |
 | Departure Timer | 1 | Minutes that a train waits for someone to take a seat in [destination mode](#destination-mode). On a server, the server's setting counts |
 | Transfer Departure Timer | 5 | The same for the next train when you change lines. Also how long to look out for that train, and how long a train on a trip may stand still before the trip ends |
 | Build menu categories | empty | Categories that show these pieces, with commas in between, such as `Transport, Decor`. A new name becomes a new category. Empty means Misc |
@@ -162,7 +163,7 @@ The server itself checks updating the map, destination mode and summoning. Build
 
 ### System logo
 
-Station plaques, pillars, ETA signs and Rail Maps show the logo of your rail system. There is one image for white signs and one for black signs. Rail Maps with the world map use the one for black signs. The built-in ones are `logo_light.png` and `logo_dark.png` in the `icons` folder.
+Station plaques, pillars, ETA signs, Rail Maps and carts show the logo of your rail system. There is one image for white signs and one for black signs. Rail Maps with the world map and carts use the one for black signs. The built-in ones are `logo_light.png` and `logo_dark.png` in the `icons` folder.
 
 - PNG or JPG, up to 1 MB. 256 pixels tall is enough. It does not have to be square, but wide logos are shown smaller.
 - If you set only one of the two, it is used on all signs.
