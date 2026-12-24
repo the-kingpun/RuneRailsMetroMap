@@ -110,9 +110,9 @@ namespace RuneRailsMetroMap
             }
         }
 
-        public GameObject Build(Transform parent, string name, Material material)
+        public Mesh ToMesh(string name)
         {
-            var mesh = new Mesh { name = "rrmm_" + name };
+            var mesh = new Mesh { name = name };
             mesh.SetVertices(_vertices);
             mesh.SetNormals(_normals);
             mesh.SetUVs(0, _uv);
@@ -121,6 +121,12 @@ namespace RuneRailsMetroMap
             mesh.RecalculateBounds();
             // Final, and closed to other mods that merge or simplify models: signs change after they are built.
             mesh.UploadMeshData(true);
+            return mesh;
+        }
+
+        public GameObject Build(Transform parent, string name, Material material)
+        {
+            Mesh mesh = ToMesh("rrmm_" + name);
             var shape = new GameObject(name) { layer = parent.gameObject.layer };
             shape.transform.SetParent(parent, false);
             shape.AddComponent<MeshFilter>().sharedMesh = mesh;

@@ -133,9 +133,10 @@ namespace RuneRailsMetroMap.Core
             return shared.Min();
         }
 
-        /// <summary>The line of the track at a place, or -1 when there is no track or it has no line.</summary>
-        /// <param name="before">The line to stay with where several lines share the track.</param>
-        public int LineAt(P3 place, float reach, int before)
+        /// <summary>
+        /// All lines of the track at a place, in the order of the settings. Empty when there is no track or it has no line.
+        /// </summary>
+        public int[] LinesAt(P3 place, float reach)
         {
             MapLine nearest = null;
             foreach (MapLine line in Lines)
@@ -147,8 +148,7 @@ namespace RuneRailsMetroMap.Core
                 reach = d;
                 nearest = line;
             }
-            if (nearest == null || nearest.Presets.Length == 0) return -1;
-            return nearest.Presets.Contains(before) ? before : nearest.Presets[0];
+            return nearest == null ? new int[0] : nearest.Presets.OrderBy(p => p).ToArray();
         }
 
         /// <summary>A small made-up network, shown on a Rail Map while it is being placed.</summary>

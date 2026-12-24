@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.9.2.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.9.3.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -110,7 +110,7 @@ Use the Cart Remote's secondary attack inside the search radius of a station mar
 
 ## Line colors on carts
 
-Every train cart has a stripe around it in the color of the line it is on, and changes it on the way. Where several lines share the track it keeps the color it came with. On track without a line, or before a Rail Map has been used, carts look as they always do.
+Every train cart has a stripe around it in the color of the line it is on, and changes it on the way. Where several lines share the track, it is split into horizontal bands, one for each line. On track without a line, or before a Rail Map has been used, carts look as they always do.
 
 ## Travel times
 

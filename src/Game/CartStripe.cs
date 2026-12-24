@@ -8,7 +8,7 @@ using UnityEngine;
 namespace RuneRailsMetroMap
 {
     /// <summary>
-    /// A stripe around a train cart in the color of the line it is on. Every player's game paints its own, from the map.
+    /// A stripe around a train cart in the color of the line it is on, or one band for each line where several share the track. Every player's game paints its own, from the map.
     /// </summary>
     public sealed class CartStripe : MonoBehaviour
     {
@@ -20,13 +20,15 @@ namespace RuneRailsMetroMap
         private const float Bottom = 0.705f, Top = 0.807f, Thick = 0.03f;
         private const float SideX = 0.62f, SideLength = 1.62f, EndLength = 0.98f, FrontZ = 0.89f, BackZ = -0.915f;
 
-        private static Mesh _mesh;
+        /// <summary>The bands and the paint are the same for all carts. A band goes by how many there are and its number.</summary>
+        private static readonly Dictionary<Vector2Int, Mesh> Meshes = new Dictionary<Vector2Int, Mesh>();
+        private static readonly Dictionary<int, Material> Paints = new Dictionary<int, Material>();
 
         private ZNetView _view;
-        private GameObject _stripe;
-        private Material _material;
+        private readonly List<MeshRenderer> _bands = new List<MeshRenderer>();
         private Vector3 _lookedAt;
-        private int _revision = -1, _line = -1;
+        private int _revision = -1;
+        private int[] _lines = new int[0];
         private float _next;
 
         private void Awake()
@@ -45,43 +47,52 @@ namespace RuneRailsMetroMap
             {
                 _lookedAt = transform.position;
                 _revision = MapNetwork.Revision;
-                _line = MapNetwork.Map.LineAt(RailGeometry.ToP3(_lookedAt), OnTrack, _line);
+                _lines = MapNetwork.Map.LinesAt(RailGeometry.ToP3(_lookedAt), OnTrack);
             }
-            bool show = _line >= 0 && _line < MapNetwork.Map.Presets.Count && Settings.Enabled.Value && Settings.CartStripes.Value;
-            if (show && _stripe == null) Create();
-            if (_stripe != null && _stripe.activeSelf != show) _stripe.SetActive(show);
-            if (!show) return;
-            Texture2D color = Icons.Solid(Settings.ToColor(MapNetwork.Map.Presets[_line].Color));
-            if (_material.mainTexture != color) _material.mainTexture = color;
+            List<LinePreset> presets = MapNetwork.Map.Presets;
+            bool show = Settings.Enabled.Value && Settings.CartStripes.Value && System.Array.TrueForAll(_lines, l => l < presets.Count);
+            int count = show ? _lines.Length : 0;
+            if (_bands.Count != count) Create(count);
+            for (int i = 0; i < count; i++)
+            {
+                Material paint = PaintOf(presets[_lines[i]].Color);
+                if (_bands[i].sharedMaterial != paint) _bands[i].sharedMaterial = paint;
+            }
         }
 
-        private void Create()
+        private static Material PaintOf(int color)
         {
-            if (_mesh == null)
-            {
-                float y = (Bottom + Top) / 2f, tall = Top - Bottom;
-                var shape = new ShapeMesh();
-                foreach (float x in new[] { -SideX, SideX })
-                    shape.Box(new Vector3(x - Mathf.Sign(x) * Thick / 2f, y, 0.01f), new Vector3(Thick, tall, SideLength));
-                shape.Box(new Vector3(0f, y, FrontZ - Thick / 2f), new Vector3(EndLength, tall, Thick));
-                shape.Box(new Vector3(0f, y, BackZ + Thick / 2f), new Vector3(EndLength, tall, Thick));
-                _stripe = shape.Build(transform, "rrmm_stripe", MapPieces.Paint);
-                _mesh = _stripe.GetComponent<MeshFilter>().sharedMesh;
-            }
-            else
-            {
-                _stripe = new GameObject("rrmm_stripe") { layer = gameObject.layer };
-                _stripe.transform.SetParent(transform, false);
-                _stripe.AddComponent<MeshFilter>().sharedMesh = _mesh;
-                _stripe.AddComponent<MeshRenderer>().sharedMaterial = MapPieces.Paint;
-            }
-            // A copy of its own, so that every cart can have another color.
-            _material = _stripe.GetComponent<MeshRenderer>().material;
+            if (!Paints.TryGetValue(color, out Material paint) || paint == null)
+                Paints[color] = paint = new Material(MapPieces.Paint) { mainTexture = Icons.Solid(Settings.ToColor(color)) };
+            return paint;
         }
 
-        private void OnDestroy()
+        /// <summary>One band around the cart for every line. Together they are always as tall as a single one.</summary>
+        private void Create(int count)
         {
-            if (_material != null) Destroy(_material);
+            foreach (MeshRenderer band in _bands) if (band != null) Destroy(band.gameObject);
+            _bands.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                var band = new GameObject("rrmm_stripe") { layer = gameObject.layer };
+                band.transform.SetParent(transform, false);
+                band.AddComponent<MeshFilter>().sharedMesh = MeshOf(count, i);
+                _bands.Add(band.AddComponent<MeshRenderer>());
+            }
+        }
+
+        private static Mesh MeshOf(int count, int number)
+        {
+            var key = new Vector2Int(count, number);
+            if (Meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+            // The first line is at the top, as beside a station on the map.
+            float tall = (Top - Bottom) / count, y = Top - (number + 0.5f) * tall;
+            var shape = new ShapeMesh();
+            foreach (float x in new[] { -SideX, SideX })
+                shape.Box(new Vector3(x - Mathf.Sign(x) * Thick / 2f, y, 0.01f), new Vector3(Thick, tall, SideLength));
+            shape.Box(new Vector3(0f, y, FrontZ - Thick / 2f), new Vector3(EndLength, tall, Thick));
+            shape.Box(new Vector3(0f, y, BackZ + Thick / 2f), new Vector3(EndLength, tall, Thick));
+            return Meshes[key] = shape.ToMesh("rrmm_stripe");
         }
     }
 

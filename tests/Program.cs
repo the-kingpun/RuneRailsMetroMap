@@ -192,7 +192,11 @@ static class Program
         t = Pick(1, 9, red);
         Check(t.Status == TripStatus.TransferHere && t.Route == null && t.Line == 3, "the right train is not here");
         Check(Pick(0, 9, red, blueTrain).Status == TripStatus.AlreadyThere && Pick(1, 9).Status == TripStatus.NoRoute, "already there, and no trains at all");
-        Check(hubMap.Map.LineAt(P(-30, 0.5f), 2.5f, -1) == 0 && hubMap.Map.LineAt(P(-40, 50, 1), 2.5f, 0) == 3 && hubMap.Map.LineAt(P(-30, 20), 2.5f, 0) == -1, "the line under a cart");
+        Check(hubMap.Map.LinesAt(P(-30, 0.5f), 2.5f).SequenceEqual(new[] { 0 }) && hubMap.Map.LinesAt(P(-40, 50, 1), 2.5f).SequenceEqual(new[] { 3 }) && hubMap.Map.LinesAt(P(-30, 20), 2.5f).Length == 0, "the line under a cart");
+        var shared = new RailMapBuilder();
+        Track(shared, P(0, 0), P(100, 0));
+        RailMap both = shared.Build(Presets(), new[] { M("Blue", 10, 0, LineDirection.Forward), M("Red", 90, 0, LineDirection.Backward) }, NoStations).Map;
+        Check(both.LinesAt(P(50, 0), 2.5f).SequenceEqual(new[] { 0, 3 }), "all lines of a shared track under a cart");
 
         // A long way round is better than reversing only when it is not too long.
         var big = new RailMapBuilder();
