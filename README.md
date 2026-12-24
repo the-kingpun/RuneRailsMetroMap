@@ -204,4 +204,4 @@ Changed colors show right away. In multiplayer the server's list counts; edit it
 
 ## License
 
-GPL-3.0, see the LICENSE file that comes with the mod. Rune Rails is made by Balrond and is not part of this mod.
+GPL-3.0, see the LICENSE file that comes with the mod. The source code is on [GitHub](https://github.com/the-kingpun/RuneRailsMetroMap). Rune Rails is made by Balrond and is not part of this mod.
