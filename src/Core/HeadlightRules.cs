@@ -11,7 +11,7 @@ namespace RuneRailsMetroMap.Core
 
         /// <summary>The engine that drives the train, or the one that did so last. Null when nobody knows.</summary>
         /// <param name="active">The engine that drives now, or empty.</param>
-        /// <param name="engines">All engines of the train, and when each was started last. 0 for never.</param>
+        /// <param name="engines">The engines at the ends of the train, and when each was started last. 0 for never.</param>
         public static string Leader(string active, ICollection<KeyValuePair<string, long>> engines)
         {
             if (!string.IsNullOrEmpty(active)) return active;

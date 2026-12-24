@@ -7,8 +7,8 @@ using UnityEngine;
 namespace RuneRailsMetroMap
 {
     /// <summary>
-    /// Two lamps on the end of a power cart that leads its train. They are on at night. Of several power carts in a train,
-    /// only the one that drives or drove last has them on.
+    /// Two lamps on the free end of a power cart. They are on at night. Of several power carts in a train, the one that
+    /// drives or drove last has headlights. The one at the other end has red tail lights, brighter while the train stands.
     /// </summary>
     public sealed class Headlights : MonoBehaviour
     {
@@ -20,12 +20,19 @@ namespace RuneRailsMetroMap
         private const float BeamZ = 1.15f;
         /// <summary>Reach of the beam in metres, how far it points down in degrees, and its intensity at full brightness.</summary>
         private const float Reach = 40f, Tilt = 4f, Brightest = 5f;
+        /// <summary>The same for the red light behind the train, which is wide and short. It is brighter while the train stands.</summary>
+        private const float TailReach = 12f, TailAngle = 110f, TailBeam = 0.8f, StoppedBeam = 3f;
+        private static readonly Color TailRed = new Color(1f, 0.06f, 0.03f);
         /// <summary>Shadows cost a lot, so only beams this close to the player have them, in metres.</summary>
         private const float ShadowDistance = 40f;
 
+        private enum Mode { Off, Front, Tail, Stopped }
+
         private static readonly int StartedKey = "rrmm_started".GetStableHashCode();
         private static Mesh _bodyMesh, _glassMesh;
-        private static Material _bodyPaint, _offPaint, _onPaint;
+        private static Material _bodyPaint;
+        /// <summary>What the glass looks like in every mode.</summary>
+        private static readonly Material[] Glass = new Material[4];
 
         private ZNetView _view;
         private BCSCartRoot _cart;
@@ -56,37 +63,44 @@ namespace RuneRailsMetroMap
             if (_lamps.activeSelf != show) _lamps.SetActive(show);
             if (!show) return;
 
-            // The free end leads.
+            // The free end is the front or the back of the train.
             Quaternion turn = Quaternion.Euler(0f, _cart.ShouldMoveTowardFront() ? 0f : 180f, 0f);
             if (_lamps.transform.localRotation != turn) _lamps.transform.localRotation = turn;
 
-            bool on = EnvMan.instance != null && HeadlightRules.IsNight(EnvMan.instance.GetDayFraction()) && Leads();
-            if (_beam.enabled != on) _beam.enabled = on;
-            Material glass = on ? _onPaint : _offPaint;
+            Mode mode = Settings.HeadlightBrightness.Value > 0 && EnvMan.instance != null &&
+                        HeadlightRules.IsNight(EnvMan.instance.GetDayFraction()) ? ModeNow() : Mode.Off;
+            if (_beam.enabled != (mode != Mode.Off)) _beam.enabled = mode != Mode.Off;
+            Material glass = Glass[(int)mode];
             if (_glass.sharedMaterial != glass) _glass.sharedMaterial = glass;
-            if (!on) return;
+            if (mode == Mode.Off) return;
             float brightness = Settings.HeadlightBrightness.Value / 100f;
-            Color color = Settings.HeadlightColor.Value;
+            bool front = mode == Mode.Front, stopped = mode == Mode.Stopped;
+            Color color = front ? Settings.HeadlightColor.Value : TailRed;
             _beam.color = color;
-            _beam.intensity = brightness * Brightest;
-            _beam.spotAngle = Settings.HeadlightBeamSize.Value;
+            _beam.intensity = brightness * (front ? Brightest : stopped ? StoppedBeam : TailBeam);
+            _beam.spotAngle = front ? Settings.HeadlightBeamSize.Value : TailAngle;
+            _beam.range = front ? Reach : TailReach;
             Camera camera = Utils.GetMainCamera();
-            bool near = camera != null && Vector3.Distance(camera.transform.position, transform.position) < ShadowDistance;
+            bool near = front && camera != null && Vector3.Distance(camera.transform.position, transform.position) < ShadowDistance;
             _beam.shadows = near ? LightShadows.Soft : LightShadows.None;
-            _onPaint.SetColor("_EmissionColor", color.linear * (brightness * 4f));
+            glass.SetColor("_EmissionColor", color.linear * (brightness * (front || stopped ? 4f : 1f)));
         }
 
-        private bool Leads()
+        private Mode ModeNow()
         {
             string active = "";
+            bool running = false;
             var engines = new List<KeyValuePair<string, long>>();
             foreach (BCSCartRoot cart in _cart.BuildConnectedTrainChain())
             {
                 if (cart == null || cart.GetNetView() == null || !cart.GetNetView().IsValid()) continue;
+                running |= cart.IsRunning();
                 if (active.Length == 0 && cart.IsRunning()) active = cart.GetActiveEngineId();
-                if (cart.IsPowered()) engines.Add(new KeyValuePair<string, long>(cart.GetCartId(), cart.GetNetView().GetZDO().GetLong(StartedKey)));
+                // One between other carts has no lamps.
+                if (cart.CanBeDominantEngine()) engines.Add(new KeyValuePair<string, long>(cart.GetCartId(), cart.GetNetView().GetZDO().GetLong(StartedKey)));
             }
-            return HeadlightRules.Leader(active, engines) == _cart.GetCartId();
+            string leader = HeadlightRules.Leader(active, engines);
+            return leader == null ? Mode.Off : leader == _cart.GetCartId() ? Mode.Front : running ? Mode.Tail : Mode.Stopped;
         }
 
         private void Create()
@@ -99,15 +113,17 @@ namespace RuneRailsMetroMap
             if (_bodyPaint == null)
             {
                 _bodyPaint = Paint(new Color(0.12f, 0.12f, 0.13f));
-                _offPaint = Paint(new Color(0.55f, 0.55f, 0.52f));
-                _onPaint = Paint(new Color(0.55f, 0.55f, 0.52f));
-                _onPaint.EnableKeyword("_EMISSION");
+                for (int i = 0; i < Glass.Length; i++)
+                {
+                    Glass[i] = Paint(i <= (int)Mode.Front ? new Color(0.55f, 0.55f, 0.52f) : new Color(0.5f, 0.03f, 0.02f));
+                    if (i != (int)Mode.Off) Glass[i].EnableKeyword("_EMISSION");
+                }
             }
             _lamps = new GameObject("rrmm_headlights") { layer = gameObject.layer };
             _lamps.transform.SetParent(transform, false);
             Part("Body", _bodyMesh).sharedMaterial = _bodyPaint;
             _glass = Part("Glass", _glassMesh);
-            _glass.sharedMaterial = _offPaint;
+            _glass.sharedMaterial = Glass[(int)Mode.Off];
 
             var beam = new GameObject("Beam");
             beam.transform.SetParent(_lamps.transform, false);
@@ -116,7 +132,6 @@ namespace RuneRailsMetroMap
             _beam = beam.AddComponent<Light>();
             _beam.enabled = false;
             _beam.type = LightType.Spot;
-            _beam.range = Reach;
             _beam.shadowStrength = 0.9f;
         }
 

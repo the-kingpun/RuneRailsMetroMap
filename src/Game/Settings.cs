@@ -83,13 +83,13 @@ namespace RuneRailsMetroMap
                 null, new ConfigurationManagerAttributes { Order = -3 }));
             Headlights = config.Bind("Headlights", "Headlights", true, new ConfigDescription(
                 "Puts headlights on the front of power carts. They are on from 6 PM to 6 AM. In a train with several power carts, " +
-                "only the one that drives, or drove last, has them on.", null, new ConfigurationManagerAttributes { Order = 4 }));
+                "only the one that drives, or drove last, has them on. The one at the other end has red tail lights instead, brighter while the train stands.", null, new ConfigurationManagerAttributes { Order = 4 }));
             HeadlightBrightness = config.Bind("Headlights", "Headlight Brightness", 50, new ConfigDescription(
-                "Brightness in percent.", new AcceptableValueRange<int>(0, 100), new ConfigurationManagerAttributes { Order = 3 }));
+                "Brightness of the headlights and tail lights, in percent.", new AcceptableValueRange<int>(0, 100), new ConfigurationManagerAttributes { Order = 3 }));
             HeadlightColor = config.Bind("Headlights", "Headlight Color", new Color(1f, 0.9f, 0.7f), new ConfigDescription(
-                "Color of the light, as hex numbers for red, green, blue and alpha. Alpha does nothing.", null, new ConfigurationManagerAttributes { Order = 2 }));
+                "Color of the headlights, as hex numbers for red, green, blue and alpha. Alpha does nothing.", null, new ConfigurationManagerAttributes { Order = 2 }));
             HeadlightBeamSize = config.Bind("Headlights", "Headlight Beam Size", 60, new ConfigDescription(
-                "How wide the beam is, in degrees.", new AcceptableValueRange<int>(10, 120), new ConfigurationManagerAttributes { Order = 1 }));
+                "How wide the beam of the headlights is, in degrees.", new AcceptableValueRange<int>(10, 120), new ConfigurationManagerAttributes { Order = 1 }));
             var minutes = new AcceptableValueRange<int>(1, 60);
             DepartureTimer = config.Bind("Destination mode", "Departure Timer", 1, new ConfigDescription(
                 "How many minutes a train waits for someone to take a seat after a station was chosen on a Rail Map. " +
