@@ -481,6 +481,35 @@ static class Program
         r = b.Build(presets, new[] { M("Red", 50, 0) }, NoStations, new[] { P(2, 30), P(4, 30), P(500, 0) });
         Check(r.IgnoredPieces == 3 && r.LooseIgnoreMarkers == 1 && r.Map.Lines.Count == 2 && r.Map.Ignored.Count == 3, "ignored pieces are left out");
 
+        // The network: a line with a siding at 100, a station at 200 and a line marker at 300. Beside it a system without markers.
+        BuildResult Hide(StationInput[] at, params P3[] ignore)
+        {
+            b = new RailMapBuilder { StationReach = 20 };
+            Named(b, "n", P(0, 0), P(400, 0));
+            Switch(b, "Y", P(400, 0), P(404, 0), P(404, -4));
+            Named(b, "e", P(404, 0), P(504, 0));
+            Named(b, "s", P(404, -4), P(404, -104));
+            Named(b, "base", P(200, 12), P(260, 12)); Switch(b, "Z", P(260, 12), P(264, 12), P(264, 16)); Named(b, "in", P(264, 16), P(264, 60));
+            return b.Build(presets, new[] { M("Red", 300, 0) }, at, ignore);
+        }
+        float Length(BuildResult x) => x.Map.Lines.Sum(l => Geometry.Length(l.Points.ToArray()));
+        StationInput[] mid = { S("Mid", 200, 8) };
+        float all = Length(Hide(mid));
+        r = Hide(mid, P(230, 13));
+        Check(r.Map.Lines.All(l => l.Points.All(p => p.Z < 5)) && Near(LenOf(r.Map, null), 0) && r.IgnoredPieces == 53, "one marker hides rails of their own, also close to a station");
+        SummonPlan none = b.Summon(P(230, 0), r.Map.Stations, new[] { new SummonTrain { Engines = new[] { new TripStart { Rail = "base2", Position = P(205, 2), Heading = P(1, 0), Behind = 3, Half = 1 } }, Carts = new[] { P(205, 2) } } }, new P3[0], p => true);
+        Check(none.Status == SummonStatus.NoTrack || none.Status == SummonStatus.NoTrain, "a train on them does not come");
+        Check(r.Map.IsIgnored(P(230, 12), 1.5f) && !r.Map.IsIgnored(P(230, 0), 1.5f), "trains on hidden and on shown track");
+        Check(Near(all - Length(Hide(mid, P(404, -50))), 100), "a siding is hidden up to its switch");
+        Check(Near(all - Length(Hide(mid, P(404, -4))), 100), "also when the marker stands beside the switch");
+        Check(Near(all - Length(Hide(mid, P(350, 0))), 100), "on a line, between a line marker and a switch");
+        float cut = all - Length(Hide(mid, P(250, 0)));
+        Check(cut > 97 && cut < 101, "between a station and a line marker");
+        b = new RailMapBuilder { StationReach = 20 };
+        Track(b, P(-50, 0), P(-2, 0)); b.AddPiece(new[] { P(-2, 0), P(2, 0) }, new[] { P(0, -2), P(0, 2) }); Track(b, P(2, 0), P(50, 0)); Track(b, P(0, 2), P(0, 40)); Track(b, P(0, -2), P(0, -40));
+        r = b.Build(presets, new[] { M("Red", 40, 0) }, NoStations, new[] { P(0, 30) });
+        Check(Near(LenOf(r.Map, "Red"), 100) && Near(LenOf(r.Map, null), 0) && !r.Map.IsIgnored(P(0.5f, 0), 1.5f) && r.Map.IsIgnored(P(0, 1.5f), 1.5f), "hidden track that crosses the network");
+
         r = Rebuild(x => { Track(x, P(-10, 0), P(0, 0)); Track(x, P(0, 0), P(10, 0)); Track(x, P(0, -10), P(0, 0) ); }, M("Red", -5, 0));
         Check(Near(LenOf(r.Map, "Red"), 30), "T junction");
 
@@ -510,7 +539,7 @@ static class Program
         Check(copy.Stations[0].Name == "Høyvik" && copy.Stations[0].Major && copy.Lines.Count == r.Map.Lines.Count && copy.Presets.Count == 7, "save and load");
 
         b = new RailMapBuilder(); Track(b, P(0, 0), P(10, 0));
-        copy = RailMap.Deserialize(b.Build(presets, new[] { M("Red", 0, 0), M("Blue", 10, 0) }, NoStations, new[] { P(9, 0) }).Map.Serialize());
+        copy = RailMap.Deserialize(b.Build(presets, new[] { M("Red", 0, 0), M("Blue", 8, 0) }, NoStations, new[] { P(9, 0) }).Map.Serialize());
         Check(copy.Ignored.Count == 1 && copy.Ignored[0][1].X == 10 && copy.Lines.Count == 1 && copy.Lines[0].Presets.Length >= 1, "save and load with ignored tracks");
         copy = RailMap.Deserialize(Convert.FromBase64String(Version1));
         Check(copy.Lines.Count == 2 && copy.Lines[0].Presets.Single() == 0 && copy.Lines[1].Presets.Length == 0 && copy.Stations.Single().Name == "Old", "maps saved by 0.1.0 still load");

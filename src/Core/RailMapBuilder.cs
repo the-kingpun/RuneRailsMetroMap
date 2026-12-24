@@ -151,7 +151,6 @@ namespace RuneRailsMetroMap.Core
             IEnumerable<StationInput> stations, IEnumerable<P3> ignoreMarkers = null)
         {
             var result = new BuildResult { Map = new RailMap { Presets = presets } };
-            Ignore(ignoreMarkers ?? Enumerable.Empty<P3>(), result);
             Join();
 
             var placed = new List<KeyValuePair<int, LineMarkerInput>>();
@@ -162,8 +161,17 @@ namespace RuneRailsMetroMap.Core
                 else placed.Add(new KeyValuePair<int, LineMarkerInput>(NodeOn(edge, along), marker));
             }
 
+            List<StationInput> allStations = stations.ToList();
+            Ignore((ignoreMarkers ?? Enumerable.Empty<P3>()).ToList(), new HashSet<int>(placed.Select(p => p.Key)), allStations.ConvertAll(s => s.Position), result);
+            // A marker on track that is gone colors nothing.
+            if (result.Map.Ignored.Count > 0)
+            {
+                var left = new HashSet<int>(_edges.SelectMany(e => new[] { e.A, e.B }));
+                result.LooseLineMarkers += placed.RemoveAll(p => !left.Contains(p.Key));
+            }
+
             var stationMarkers = new List<P3>();
-            foreach (StationInput station in stations)
+            foreach (StationInput station in allStations)
             {
                 P3 position = station.Position;
                 stationMarkers.Add(position);
@@ -194,26 +202,114 @@ namespace RuneRailsMetroMap.Core
             return result;
         }
 
-        private void Ignore(IEnumerable<P3> markers, BuildResult result)
+        private readonly HashSet<string> _ignoredRails = new HashSet<string>();
+
+        /// <summary>
+        /// Leaves the whole line of track at every ignore marker off the map. A track system of its own, without line markers
+        /// and stations, goes as a whole. Of any other only the stretch up to the next switch, line marker or station goes, so
+        /// that one marker cannot remove a network.
+        /// </summary>
+        private void Ignore(List<P3> ignoreMarkers, HashSet<int> lineMarkers, List<P3> stations, BuildResult result)
         {
-            var ignored = new HashSet<int>();
-            foreach (P3 marker in markers)
+            if (ignoreMarkers.Count == 0) return;
+            var atNode = new List<Edge>[_nodes.Count];
+            for (int i = 0; i < atNode.Length; i++) atNode[i] = new List<Edge>(2);
+            foreach (Edge e in _edges)
             {
-                var near = new List<KeyValuePair<float, int>>();
-                foreach (Edge e in _edges)
+                atNode[e.A].Add(e);
+                if (e.B != e.A) atNode[e.B].Add(e);
+            }
+
+            // Number the track systems.
+            var system = new Dictionary<Edge, int>();
+            int systems = 0;
+            foreach (Edge first in _edges)
+            {
+                if (system.ContainsKey(first)) continue;
+                var open = new Stack<Edge>();
+                system[first] = systems;
+                open.Push(first);
+                while (open.Count > 0)
                 {
-                    if (P3.Distance(e.Path[0], marker) - e.Length > AttachDistance) continue;
-                    float d = Geometry.ClosestOnPath(e.Path, marker, out _, out _);
-                    if (d <= AttachDistance) near.Add(new KeyValuePair<float, int>(d, e.Piece));
+                    Edge e = open.Pop();
+                    foreach (int node in new[] { e.A, e.B })
+                    foreach (Edge next in atNode[node])
+                    {
+                        if (system.ContainsKey(next)) continue;
+                        system[next] = systems;
+                        open.Push(next);
+                    }
                 }
+                systems++;
+            }
+
+            var lined = new HashSet<int>(lineMarkers.SelectMany(n => atNode[n]).Select(e => system[e]));
+            // A station near somebody's own rails belongs to the network, although those rails may be closer.
+            var stops = new HashSet<Edge>();
+            foreach (P3 station in stations)
+            {
+                List<KeyValuePair<float, Edge>> near = Within(station, StationReach);
+                if (near.Exists(n => lined.Contains(system[n.Value]))) near.RemoveAll(n => !lined.Contains(system[n.Value]));
+                if (near.Count > 0) stops.Add(near.OrderBy(n => n.Key).First().Value);
+            }
+            var network = new HashSet<int>(lined.Concat(stops.Select(e => system[e])));
+
+            var ignored = new HashSet<Edge>();
+            var gone = new HashSet<int>();
+            foreach (P3 marker in ignoreMarkers)
+            {
+                List<KeyValuePair<float, Edge>> near = Within(marker, AttachDistance);
                 if (near.Count == 0) { result.LooseIgnoreMarkers++; continue; }
                 float limit = near.Min(n => n.Key) + SameDistance;
-                foreach (var n in near) if (n.Key <= limit) ignored.Add(n.Value);
+                List<Edge> here = near.Where(n => n.Key <= limit).Select(n => n.Value).ToList();
+                // Where a siding begins, the marker means the siding and not the switch.
+                if (here.Exists(e => !e.Info.Switch)) here.RemoveAll(e => e.Info.Switch);
+                foreach (Edge e in here)
+                {
+                    ignored.Add(e);
+                    if (!network.Contains(system[e])) gone.Add(system[e]);
+                    else if (!e.Info.Switch)
+                    {
+                        Follow(e, e.A);
+                        Follow(e, e.B);
+                    }
+                }
             }
-            result.IgnoredPieces = ignored.Count;
+
+            void Follow(Edge from, int node)
+            {
+                var seen = new HashSet<Edge> { from };
+                while (!lineMarkers.Contains(node) && atNode[node].Count == 2)
+                {
+                    Edge next = atNode[node][0] == from ? atNode[node][1] : atNode[node][0];
+                    if (next.Info.Switch || stops.Contains(next) || !seen.Add(next)) return;
+                    ignored.Add(next);
+                    node = next.A == node ? next.B : next.A;
+                    from = next;
+                }
+            }
+
+            ignored.UnionWith(_edges.Where(e => gone.Contains(system[e])));
             if (ignored.Count == 0) return;
-            foreach (Edge e in _edges) if (ignored.Contains(e.Piece)) result.Map.Ignored.Add(e.Path);
-            _edges.RemoveAll(e => ignored.Contains(e.Piece));
+            foreach (Edge e in _edges) if (ignored.Contains(e)) result.Map.Ignored.Add(e.Path);
+            _edges.RemoveAll(ignored.Contains);
+            // The other track of a crossing stays, and so does the rest of a piece with a line marker on it.
+            var kept = new HashSet<int>(_edges.Select(e => e.Piece));
+            List<Edge> whole = ignored.Where(e => !kept.Contains(e.Piece)).ToList();
+            result.IgnoredPieces = whole.Select(e => e.Piece).Distinct().Count();
+            _ignoredRails.UnionWith(whole.Select(e => e.Info.Id).Where(id => id.Length > 0));
+        }
+
+        private List<KeyValuePair<float, Edge>> Within(P3 place, float reach)
+        {
+            var near = new List<KeyValuePair<float, Edge>>();
+            foreach (Edge e in _edges)
+            {
+                if (P3.Distance(e.Path[0], place) - e.Length > reach) continue;
+                float d = Geometry.ClosestOnPath(e.Path, place, out _, out _);
+                if (d <= reach) near.Add(new KeyValuePair<float, Edge>(d, e));
+            }
+            return near;
         }
 
         private void Join()

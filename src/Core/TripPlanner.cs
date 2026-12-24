@@ -278,6 +278,8 @@ namespace RuneRailsMetroMap.Core
 
         private Visit StartOf(TripStart start)
         {
+            // It may be right beside track of the network.
+            if (_ignoredRails.Contains(start.Rail ?? "")) return null;
             int best = -1;
             float bestDistance = 3f, bestAlong = 0f;
             bool named = false;

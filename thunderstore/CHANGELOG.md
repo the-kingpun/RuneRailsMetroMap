@@ -2,7 +2,8 @@
 
 ## 1.0.1
 
-- Added the link to the source code on GitHub. The mod itself is unchanged.
+- One Rail Ignore Track marker now hides a whole line of track. Rails that are not connected to your network disappear completely. On connected rails it hides the stretch up to the next switch, line marker or station on each side.
+- Added the link to the source code on GitHub.
 
 ## 1.0.0
 

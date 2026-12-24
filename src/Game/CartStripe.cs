@@ -61,7 +61,8 @@ namespace RuneRailsMetroMap
             {
                 _lookedAt = transform.position;
                 _revision = MapNetwork.Revision;
-                _lines = MapNetwork.Map.LinesAt(RailGeometry.ToP3(_lookedAt), OnTrack);
+                P3 place = RailGeometry.ToP3(_lookedAt);
+                _lines = MapNetwork.Map.IsIgnored(place, OnTrack) ? new int[0] : MapNetwork.Map.LinesAt(place, OnTrack);
             }
             List<LinePreset> presets = MapNetwork.Map.Presets;
             bool onLine = Settings.Enabled.Value && _lines.Length > 0 && System.Array.TrueForAll(_lines, l => l < presets.Count);

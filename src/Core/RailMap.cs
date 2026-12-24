@@ -134,6 +134,17 @@ namespace RuneRailsMetroMap.Core
         }
 
         /// <summary>
+        /// Whether a place is on track that is left off the map. Where that crosses track of the map, the map's track counts.
+        /// </summary>
+        public bool IsIgnored(P3 place, float reach)
+        {
+            float nearest = float.MaxValue;
+            foreach (P3[] path in Ignored) nearest = Math.Min(nearest, Geometry.ClosestOnPath(path, place, out _, out _));
+            // Lines are drawn a little simpler than the track is.
+            return nearest <= reach && !Lines.Exists(l => l.Points.Count > 1 && Geometry.ClosestOnPath(l.Level(place.Y), place, out _, out _) <= nearest + 0.1f);
+        }
+
+        /// <summary>
         /// All lines of the track at a place, in the order of the settings. Empty when there is no track or it has no line.
         /// </summary>
         public int[] LinesAt(P3 place, float reach)

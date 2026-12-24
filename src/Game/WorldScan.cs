@@ -191,13 +191,7 @@ namespace RuneRailsMetroMap
 
         public static bool IsEngine(ZDO cart) => cart.GetPrefab() == PowerCartHash;
 
-        private static bool IsIgnored(Vector3 position)
-        {
-            P3 p = RailGeometry.ToP3(position);
-            foreach (P3[] path in MapNetwork.Map.Ignored)
-                if (Geometry.ClosestOnPath(path, p, out _, out _) <= OnTrack) return true;
-            return false;
-        }
+        private static bool IsIgnored(Vector3 position) => MapNetwork.Map.IsIgnored(RailGeometry.ToP3(position), OnTrack);
 
         public static List<KeyValuePair<ZDOID, Vector3>> Current()
         {

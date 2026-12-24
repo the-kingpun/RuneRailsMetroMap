@@ -44,7 +44,12 @@ Tracks, line colors, stations, travel times and ignored tracks change only when 
 
 Maps, plaques and ETA signs are 8 cm thick, have no border and snap at their four corners. The outer 30 cm or so stay empty, so you can frame them with poles or beams. Only the 0.5x2 plaque has no room for a frame.
 
-**Rail Ignore Track.** Leaves the track pieces it touches off the map: the piece it stands at, or both pieces when it stands on a joint. A train whose power cart stands there is left off too.
+**Rail Ignore Track.** Leaves a whole line of track off the map, with the trains on it. One marker is enough. Use it for rails that are not part of your network, such as those that move materials inside your base.
+
+- **Rails of their own**, with no line markers and no stations, disappear completely, switches included.
+- **Rails that are connected to your network** disappear from the marker to the next switch, line marker or station on each side. The rest of the network stays. Track beyond the gap needs its own line marker, unless it connects to the line another way.
+- Use a Rail Map after placing or removing a marker.
+- Trains on ignored track are not used for destination mode, and cannot be summoned to the network.
 
 ## Stations with several lines
 
