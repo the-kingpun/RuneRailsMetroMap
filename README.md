@@ -2,7 +2,7 @@
 
 A companion mod for [Balrond Rune Rails](https://thunderstore.io/c/valheim/p/Balrond/balrond_runerails/). It draws your rail network on the world map like a metro map: colored lines, named stations and live trains.
 
-**Test version 0.9.4.** See [Updating from 0.1.0](#updating-from-010).
+**Test version 0.9.5.** See [Updating from 0.1.0](#updating-from-010).
 
 ## Install
 
@@ -30,7 +30,7 @@ While you place a map or a plaque, an example on its front shows which way it fa
 
 Tracks, line colors, stations, travel times and ignored tracks change only when someone uses a Rail Map. Trains move on their own.
 
-**Rail Map.** Everything is scaled to fit, station names included. The top shows the system logo, the name of the nearest station marker and the time. The red pin is you. Point at a station and press Use or click to [send a train there](#destination-mode). Inside a station, Ctrl + Use [summons a train](#summoning-a-train). The world map background shows only what you have discovered yourself or from a cartography table.
+**Rail Map.** Everything is scaled to fit, station names included. The top shows the system logo, the name of the nearest station marker and the time. The red pin is you. Point at a station and press Use or click to [send a train there](#destination-mode). Ctrl + Use [summons a train](#summoning-a-train). The world map background shows only what you have discovered yourself or from a cartography table.
 
 **Rail Station Name Plaque.** Shows the [system logo](#system-logo), the name of the nearest station marker and a color dot for every line of that station, stacked like on the map. Until a Rail Map has been used, it shows the color of the line marker in range. The name grows with the plaque, and larger plaques can be read from farther away.
 
@@ -96,17 +96,19 @@ If a train of the right line is missing where you start, a message says so. If t
 A TV remote for one hand, made at a forge from 2 fine wood, 2 silver and 4 iron nails unless the server says otherwise.
 
 - **Attack** stops every moving train that has a cart within 100 m, also one that only waits for a timer. A stopped train stays where it is until someone starts it. Timers and signals do not.
-- **Secondary attack** (middle mouse button), inside a station, summons a train.
+- **Secondary attack** (middle mouse button) summons a train.
 
 ### Summoning a train
 
-Use the Cart Remote's secondary attack inside the search radius of a station marker, or press Ctrl + Use on a Rail Map there.
+Use the Cart Remote's secondary attack, or press Ctrl + Use on a Rail Map. It works in stations and anywhere else with track near you.
 
 - **Which train:** the nearest one, along the track, on the line of the track that you stand closest to. It can be anywhere in the world.
-- **How it comes:** a train up to 250 m away drives in by itself, if it can do so without turning around. Any other is moved to a stretch of track about 100 m outside of the station and drives in from there. It appears at least 60 m away from every player where the track allows it, never on a switch, crossing or bridge, and on the side it really was on if there is room. Cargo stays in its carts.
-- **At the station** it halts at the stop rail closest to you, or right beside you if the line has none there, and waits until someone starts it. From a Rail Map, the place of the map counts. On the way it sets the switches it needs.
+- **How it comes:** a train up to 250 m away drives in by itself, if it can do so without turning around. Any other is moved to a stretch of track about 100 m away and drives in from there. It appears at least 60 m away from every player where the track allows it, never on a switch, crossing or bridge, and on the side it really was on if there is room. Cargo stays in its carts.
+- **In a station**, which is the search radius of its marker, it halts at the stop rail closest to you. A signal that shows stop counts too if it is within 12 m of you.
+- **Anywhere else**, and in a station without such a stop, it halts on the track closest to you, right beside you. It never halts on a switch, crossing or bridge.
+- It then waits until someone starts it. From a Rail Map, the place of the map counts instead of yours. On the way it sets the switches it needs.
 - **Never taken:** trains with a player aboard. The next one comes instead. If the train was on a trip in destination mode with nobody aboard, that trip is cancelled.
-- A message says so when there is no train on the line, when all are in use, when one is already there or on its way, and when the track is blocked or too short for the train.
+- A message says so when there is no track near you, when there is no train on the line, when all are in use, when one is already there or on its way, and when the track is blocked or too short for the train.
 
 ## Line colors on carts
 

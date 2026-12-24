@@ -122,12 +122,13 @@ namespace RuneRailsMetroMap
         {
             int prefab = zdo.GetPrefab();
             if (!Kinds.TryGetValue(prefab, out Kind kind)) Kinds[prefab] = kind = Read(ZNetScene.instance.GetPrefab(prefab));
-            bool stop = kind.Signal || kind.Control && zdo.GetInt(StopKey, zdo.GetBool(ForcedStopKey) ? 1 : 0) != 0;
+            // Signals save what they show at the moment in the same place.
+            bool stops = zdo.GetInt(StopKey, zdo.GetBool(ForcedStopKey) ? 1 : 0) != 0, stop = kind.Signal || kind.Control && stops;
             return new PieceInfo
             {
                 Id = zdo.GetString(IdKey), Switch = kind.Switch, KeepClear = kind.KeepClear,
                 Branch = kind.Switch && zdo.GetInt(DirectionKey) == 1 ? 1 : 0,
-                Stop = !stop ? StopKind.None : kind.Signal ? StopKind.Signal : StopKind.Stop,
+                Stop = !stop ? StopKind.None : kind.Signal ? StopKind.Signal : StopKind.Stop, Off = !stops,
                 Neighbors = System.Array.FindAll(System.Array.ConvertAll(NeighborKeys, k => zdo.GetString(k)), n => n.Length > 0)
             };
         }

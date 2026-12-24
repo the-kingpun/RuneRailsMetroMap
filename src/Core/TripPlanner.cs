@@ -15,6 +15,8 @@ namespace RuneRailsMetroMap.Core
         /// <summary>The path that a switch is set to at the moment.</summary>
         public int Branch;
         public StopKind Stop;
+        /// <summary>A signal that lets trains pass at the moment.</summary>
+        public bool Off;
         /// <summary>Trains should not come to a halt here.</summary>
         public bool KeepClear;
         /// <summary>The pieces that Rune Rails has joined to this one.</summary>

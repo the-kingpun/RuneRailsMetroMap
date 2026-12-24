@@ -8,8 +8,8 @@ using UnityEngine;
 namespace RuneRailsMetroMap
 {
     /// <summary>
-    /// Calls the nearest train of a line to the station that a player is in. The server knows every train of the world, so
-    /// it picks one and puts it on the track outside of the station. The game of the player who called then drives it in.
+    /// Calls the nearest train of a line to the station that a player is in, or to the track beside the player. The server knows every train of the world, so
+    /// it picks one and puts it on the track some way out. The game of the player who called then drives it in.
     /// </summary>
     internal static class Summons
     {
@@ -55,7 +55,7 @@ namespace RuneRailsMetroMap
             Served.Clear();
         }
 
-        /// <summary>Calls a train to the station around a place.</summary>
+        /// <summary>Calls a train to a place.</summary>
         public static void Request(Vector3 place)
         {
             if (!Rules.Allows(Right.SummonTrains) || _waiting != null || Time.time - _asked < 1f) return;
@@ -120,7 +120,7 @@ namespace RuneRailsMetroMap
                     answer.Write(trains[plan.Train][0].m_uid);
                     return;
                 }
-                Fail(answer, plan.Status == SummonStatus.NoStation ? "$rrmm_summon_nostation"
+                Fail(answer, plan.Status == SummonStatus.NoTrack ? "$rrmm_summon_notrack"
                     : plan.Status == SummonStatus.NoTrain ? "$rrmm_summon_none" + line
                     : plan.Status == SummonStatus.Busy ? "$rrmm_summon_busy" + line
                     : plan.Status == SummonStatus.NoRoom ? "$rrmm_summon_noroom"
@@ -131,7 +131,7 @@ namespace RuneRailsMetroMap
             Served[sender] = Time.time;
             List<ZDO> train = trains[plan.Train];
             answer.Write((int)plan.Status);
-            answer.Write("$rrmm_summon_ok " + Trips.Safe(plan.Route.Station) + line);
+            answer.Write((plan.Route.Station.Length > 0 ? "$rrmm_summon_ok " + Trips.Safe(plan.Route.Station) : "$rrmm_summon_ok_here") + line);
             answer.Write(plan.Route.ToString());
             if (plan.Status == SummonStatus.Drive)
             {

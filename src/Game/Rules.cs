@@ -85,7 +85,7 @@ namespace RuneRailsMetroMap
             Add(Right.UpdateMap, "Update the rail map", "update the rail map with a Rail Map.");
             Add(Right.Destination, "Destination mode", "send a train to a station with a Rail Map.");
             Add(Right.StopTrains, "Stop trains with the Cart Remote", "stop moving trains with a Cart Remote.");
-            Add(Right.SummonTrains, "Summon trains", "call a train to a station with a Cart Remote or a Rail Map.");
+            Add(Right.SummonTrains, "Summon trains", "call a train with a Cart Remote or a Rail Map.");
 
             _fullAccess = config.Bind(access, "Players with full access", "", new ConfigDescription(
                 "Players who may build and use everything of this mod without being an admin of the server: their IDs, with a " +

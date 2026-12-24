@@ -193,7 +193,7 @@ namespace RuneRailsMetroMap
             string use = _hovered == null || !Trips.Available ? "$rrmm_map_update"
                 : Trips.IsDestination(transform.position, _hovered) ? "$rrmm_trip_cancel" : "$rrmm_trip_go";
             bool update = _hovered == null || !Trips.Available;
-            string summon = Trips.Available && StationMarker.IsNear(Middle) ? Rules.Help(Right.SummonTrains, "Ctrl + $KEY_Use", "$rrmm_summon") : "";
+            string summon = Trips.Available ? Rules.Help(Right.SummonTrains, "Ctrl + $KEY_Use", "$rrmm_summon") : "";
             return station + Localization.instance.Localize("$rrmm_map" +
                 Rules.Help(update ? Right.UpdateMap : Right.Destination, "$KEY_Use", use) + summon +
                 Rules.Help(Right.Signs, "Alt + $KEY_Use", "$rrmm_map_background"));

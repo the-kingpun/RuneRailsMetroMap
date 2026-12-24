@@ -255,10 +255,6 @@ namespace RuneRailsMetroMap
 
         private void OnDestroy() => All.Remove(this);
 
-        /// <summary>Whether a place is inside a station, with or without a name.</summary>
-        public static bool IsNear(Vector3 place) =>
-            All.Exists(m => Vector3.Distance(m.transform.position, place) <= Settings.StationRadius.Value);
-
         /// <summary>The name on one side of the sign.</summary>
         private Text Plate(Vector3 side)
         {

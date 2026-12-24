@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace RuneRailsMetroMap.Core
 {
-    /// <summary>A train that could be called to a station.</summary>
+    /// <summary>A train that could be called.</summary>
     public sealed class SummonTrain
     {
         /// <summary>The engines that can drive it, one or two.</summary>
@@ -15,11 +15,11 @@ namespace RuneRailsMetroMap.Core
         public bool Running;
         /// <summary>Somebody is aboard.</summary>
         public bool Busy;
-        /// <summary>The station marker that it has already been called to.</summary>
+        /// <summary>The place that it has already been called to: a station marker, or the spot on the track where it halts.</summary>
         public P3? CalledTo;
     }
 
-    public enum SummonStatus { NoStation, NoTrain, Busy, NoRoom, Here, Coming, Drive, Place }
+    public enum SummonStatus { NoTrack, NoTrain, Busy, NoRoom, Here, Coming, Drive, Place }
 
     /// <summary>Where a cart is put down.</summary>
     public struct CartPlace
@@ -34,7 +34,7 @@ namespace RuneRailsMetroMap.Core
 
     public sealed class SummonPlan
     {
-        public SummonStatus Status = SummonStatus.NoStation;
+        public SummonStatus Status = SummonStatus.NoTrack;
         public int Train = -1, Engine, Line = -1;
         public TrainRoute Route;
         /// <summary>For <see cref="SummonStatus.Place"/>, the new place of every cart, the engine first.</summary>
@@ -42,12 +42,12 @@ namespace RuneRailsMetroMap.Core
     }
 
     /// <summary>
-    /// Calls the nearest train of a line to a station. One that is close drives there from where it is. Any other is put
-    /// on the track some way out of the station, where nobody sees it appear, and drives in from there.
+    /// Calls the nearest train of a line to a station, or to the track beside the player. One that is close drives there from where it is. Any other is put
+    /// on the track some way out, where nobody sees it appear, and drives in from there.
     /// </summary>
     public sealed partial class RailMapBuilder
     {
-        /// <summary>How far from the station a train is put down, in metres along the track.</summary>
+        /// <summary>How far from where it halts a train is put down, in metres along the track.</summary>
         private const int PlaceDistance = 100, NearestPlace = 20, NearPlace = 40, FarthestPlace = 150;
         /// <summary>A train that is not farther away than this, along the track, drives all the way by itself.</summary>
         private const float DriveDistance = 250f;
@@ -57,8 +57,12 @@ namespace RuneRailsMetroMap.Core
         private const float AtTarget = 3f;
         /// <summary>A stop on another track than the player's counts as this much farther away, in metres.</summary>
         private const float OtherTrack = 4f, SignalReach = 12f;
+        /// <summary>A train that was called to track this close, in metres, will do.</summary>
+        private const float SameCall = 10f;
+        /// <summary>From the middle of an engine that halts beside the player to the end of the track, in metres.</summary>
+        private const float BeforeEnd = 2.5f;
 
-        private struct Target { public int Edge, Line; public float Along; }
+        private struct Target { public int Edge, Line; public float Along; public bool Stop; }
 
         /// <param name="place">Where the player, or the Rail Map, is.</param>
         /// <param name="players">Everybody in the world. No train appears in front of them.</param>
@@ -72,12 +76,17 @@ namespace RuneRailsMetroMap.Core
                 float d = P3.Distance(_stationMarkers[i], place);
                 if (d <= StationReach && (station < 0 || d < P3.Distance(_stationMarkers[station], place))) station = i;
             }
-            if (station < 0) return plan;
-            P3 marker = _stationMarkers[station];
-            plan.Status = SummonStatus.NoTrain;
-
-            List<Target> targets = TargetsAt(station, place);
+            List<Target> targets = station < 0 ? new List<Target>() : TargetsAt(station, place);
+            // Out in the wild, and at a station where nothing stops a train, it comes to the track closest to the player.
+            if (!targets.Exists(t => t.Stop))
+            {
+                List<Target> beside = TargetsBeside(place, loaded);
+                if (beside.Count > 0) targets = beside;
+            }
             if (targets.Count == 0) return plan;
+            plan.Status = SummonStatus.NoTrain;
+            P3 marker = station < 0 ? PointAt(_edges[targets[0].Edge].Path, targets[0].Along, out _) : _stationMarkers[station];
+            float reach = station < 0 ? AtTarget : StationReach;
             plan.Line = targets[0].Line;
 
             var near = new List<KeyValuePair<float, int>>();
@@ -98,7 +107,7 @@ namespace RuneRailsMetroMap.Core
 
             foreach (int i in near.Select(n => n.Value))
             {
-                if (!trains[i].CalledTo.HasValue || P3.Distance(trains[i].CalledTo.Value, marker) >= 1f) continue;
+                if (!trains[i].CalledTo.HasValue || P3.Distance(trains[i].CalledTo.Value, marker) >= (station < 0 ? SameCall : 1f)) continue;
                 plan.Status = SummonStatus.Coming;
                 plan.Train = i;
                 plan.Line = line[i];
@@ -113,7 +122,7 @@ namespace RuneRailsMetroMap.Core
                     if (plan.Status == SummonStatus.NoTrain) plan.Status = SummonStatus.Busy;
                     continue;
                 }
-                bool inside = train.Engines.Any(e => P3.Distance(e.Position, marker) <= StationReach);
+                bool inside = train.Engines.Any(e => P3.Distance(e.Position, marker) <= reach);
                 List<Target> own = targets.FindAll(t => t.Line == line[n.Value]);
                 P3 best = PointAt(_edges[own[0].Edge].Path, own[0].Along, out _);
                 bool there = train.Carts.Any(c => P3.Distance(c, best) <= AtTarget);
@@ -153,9 +162,9 @@ namespace RuneRailsMetroMap.Core
                 }
                 plan.Train = n.Value;
                 plan.Line = line[n.Value];
-                plan.Route.Station = stations[station].Name;
+                plan.Route.Station = station < 0 ? "" : stations[station].Name;
                 plan.Route.Marker = marker;
-                plan.Route.Reach = StationReach;
+                plan.Route.Reach = reach;
                 plan.Route.Final = "";
                 plan.Route.Halt = true;
                 return plan;
@@ -205,15 +214,45 @@ namespace RuneRailsMetroMap.Core
                     .OrderBy(i => i.Key + (_edges[i.Value].Section == closest ? 0f : OtherTrack)).ToList();
                 // A signal can also guard a switch, so it only counts where the player is waiting.
                 var stops = free.Where(i => _edges[i.Value].Info.Stop == StopKind.Stop)
-                    .Concat(free.Where(i => _edges[i.Value].Info.Stop == StopKind.Signal && i.Key <= SignalReach));
+                    .Concat(free.Where(i => _edges[i.Value].Info.Stop == StopKind.Signal && !_edges[i.Value].Info.Off && i.Key <= SignalReach));
                 foreach (var i in stops.Take(4))
-                    targets.Add(new Target { Edge = i.Value, Along = _edges[i.Value].Length / 2f, Line = line });
-                if (free.Count == 0) continue;
-                Edge beside = _edges[free[0].Value];
-                Geometry.ClosestOnPath(beside.Path, place, out _, out float along);
-                targets.Add(new Target { Edge = free[0].Value, Along = along, Line = line });
+                    targets.Add(new Target { Edge = i.Value, Along = _edges[i.Value].Length / 2f, Line = line, Stop = true });
+                if (free.Count > 0) targets.Add(Beside(free[0].Value, line, place));
             }
             return targets;
+        }
+
+        /// <summary>The track closest to the player, for each of its lines. Track that the player's game has not loaded does not count.</summary>
+        private List<Target> TargetsBeside(P3 place, Func<P3, bool> loaded)
+        {
+            var near = new List<KeyValuePair<float, int>>();
+            for (int i = 0; i < _edges.Count; i++)
+            {
+                // No place that is loaded is farther away.
+                if (P3.Distance(_edges[i].Path[0], place) - _edges[i].Length > 300f) continue;
+                float d = Geometry.ClosestOnPath(_edges[i].Path, place, out P3 point, out _);
+                if (loaded(point)) near.Add(new KeyValuePair<float, int>(d, i));
+            }
+            near.Sort((a, b) => a.Key.CompareTo(b.Key));
+            var targets = new List<Target>();
+            if (near.Count == 0) return targets;
+            foreach (int line in _sections[_edges[near[0].Value].Section].Colors.DefaultIfEmpty(-1))
+            {
+                int at = near.FindIndex(n => HasColor(_edges[n.Value].Section, line) && !_edges[n.Value].Info.KeepClear);
+                if (at >= 0) targets.Add(Beside(near[at].Value, line, place));
+            }
+            return targets;
+        }
+
+        /// <summary>The spot of a piece that is closest to the player, but not with half of the engine over the end of the track.</summary>
+        private Target Beside(int edge, int line, P3 place)
+        {
+            Edge e = _edges[edge];
+            Geometry.ClosestOnPath(e.Path, place, out _, out float along);
+            float most = Math.Min(BeforeEnd, e.Length / 2f);
+            if (_nodeEdges[e.A].Count < 2) along = Math.Max(along, most);
+            if (_nodeEdges[e.B].Count < 2) along = Math.Min(along, e.Length - most);
+            return new Target { Edge = edge, Along = along, Line = line };
         }
 
         /// <summary>

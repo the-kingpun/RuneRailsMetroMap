@@ -10,7 +10,7 @@ namespace RuneRailsMetroMap
 {
     /// <summary>
     /// A hand-held remote control. The attack button stops all moving trains around the player, and the secondary attack
-    /// button calls a train to the station that the player is in.
+    /// button calls a train to the player.
     /// </summary>
     internal static class CartRemote
     {
