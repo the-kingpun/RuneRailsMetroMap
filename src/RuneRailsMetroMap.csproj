@@ -3,7 +3,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>RuneRailsMetroMap</AssemblyName>
     <RootNamespace>RuneRailsMetroMap</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <LangVersion>9</LangVersion>
     <DebugType>none</DebugType>
     <!-- The game makes many of the members used here private. This lets the mod reach them. -->

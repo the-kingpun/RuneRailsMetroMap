@@ -569,6 +569,10 @@ static class Program
 
         Check(GameClock.Format(0f) == "12:00 AM" && GameClock.Format(0.5f) == "12:00 PM" && GameClock.Format(0.25f) == "6:00 AM" && GameClock.Format(0.5835f) == "2:00 PM" && GameClock.Format(0.9999f) == "11:59 PM", "12 hour clock");
 
+        Check(BrakeCurve.Speed(8, 10, 10) == 8 && BrakeCurve.Speed(8, 12, 10) == 8 && BrakeCurve.Speed(8, 0, 10) == BrakeCurve.Slowest, "full speed at one end, almost none at the other");
+        Check(Near(BrakeCurve.Speed(8, 5, 10), 5.28f) && Near(BrakeCurve.Speed(8, 50, 100), 5.28f), "the curve gets as long as the way");
+        Check(BrakeCurve.Speed(0.1f, 1, 10) == 0.1f, "braking never makes a train faster");
+
         CartInput C(string id, string f, string bk, bool pow, string active = null) => new CartInput { Id = id, Front = f, Back = bk, Powered = pow, ActiveEngine = active, Key = id };
         var lead = Trains.LeadEngines(new List<CartInput> { C("a", null, "c", true, "d"), C("c", "a", "d", false), C("d", "c", null, true, "d"), C("e", null, null, true), C("f", null, null, false) });
         Check(lead.Count == 2 && lead.Any(t => t.Id == "d") && lead.Any(t => t.Id == "e"), "one icon per train, on the active engine");

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+- Trains now slow down before a stop signal and speed up after it. Speed rails in slow mode that are connected to the stop piece make this longer and gentler. Can be turned off in the settings.
+- Destination mode: fixed trains with a power cart at both ends losing their trip while they reversed at a Y-track, and then stopping in the wrong place.
+- Destination mode: a message now says so when something on the track has stopped the train.
+- Signs and maps should no longer flicker when you look at them from the side.
+
 ## 1.0.1
 
 - The Rail Ignore Track marker now correctly ignores every track piece connected to it, until it encounters a station marker. On track that is part of your network it also ends at the next switch or line marker. Rails with no station or line markers at all disappear from the map completely.

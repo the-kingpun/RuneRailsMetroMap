@@ -27,6 +27,7 @@ namespace RuneRailsMetroMap
         public static ConfigEntry<int> HeadlightBrightness;
         public static ConfigEntry<Color> HeadlightColor;
         public static ConfigEntry<int> HeadlightBeamSize;
+        public static ConfigEntry<bool> SmoothStops;
         public static ConfigEntry<int> DepartureTimer;
         public static ConfigEntry<int> TransferTimer;
         public static ConfigEntry<string> BuildCategories;
@@ -90,6 +91,10 @@ namespace RuneRailsMetroMap
                 "Color of the headlights, as hex numbers for red, green, blue and alpha. Alpha does nothing.", null, new ConfigurationManagerAttributes { Order = 2 }));
             HeadlightBeamSize = config.Bind("Headlights", "Headlight Beam Size", 60, new ConfigDescription(
                 "How wide the beam of the headlights is, in degrees.", new AcceptableValueRange<int>(10, 120), new ConfigurationManagerAttributes { Order = 1 }));
+            SmoothStops = config.Bind("Trains", "Smooth Stops and Starts", true, new ConfigDescription(
+                "Trains slow down before they stop, and speed up after it. Slow speed rails connected to the stop make the way longer. " +
+                "When off, trains stop and start at full speed, as in Rune Rails. On a server, the server's setting counts.",
+                null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
             var minutes = new AcceptableValueRange<int>(1, 60);
             DepartureTimer = config.Bind("Destination mode", "Departure Timer", 1, new ConfigDescription(
                 "How many minutes a train waits for someone to take a seat after a station was chosen on a Rail Map. " +

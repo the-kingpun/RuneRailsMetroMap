@@ -30,10 +30,37 @@ namespace RuneRailsMetroMap
         public Color[] Colors;
         public Color DefaultColor;
 
+        /// <summary>
+        /// Width of the edge along which a line fades out. The game does not smooth the edges of shapes in the world, so
+        /// hard ones flicker. 0 for hard edges.
+        /// </summary>
+        private float _soft;
+
+        public void Soften(float width)
+        {
+            if (_soft == width) return;
+            _soft = width;
+            SetVerticesDirty();
+        }
+
         protected override void OnPopulateMesh(VertexHelper vh)
         {
+            if (Map == null)
+            {
+                vh.Clear();
+                return;
+            }
+            Draw(vh, _soft);
+            // Soft edges need twice as many points. On a very large map, complete lines matter more.
+            if (_soft > 0f && vh.currentVertCount > MaxVertices) Draw(vh, 0f);
+        }
+
+        private float _fade;
+
+        private void Draw(VertexHelper vh, float fade)
+        {
             vh.Clear();
-            if (Map == null) return;
+            _fade = fade;
             Rect rect = rectTransform.rect;
             foreach (MapLine line in Map.Lines)
             {
@@ -109,18 +136,38 @@ namespace RuneRailsMetroMap
             }
         }
 
-        private static void Segment(VertexHelper vh, Vector2 a, Vector2 b, float half, Color32 c)
+        private void Segment(VertexHelper vh, Vector2 a, Vector2 b, float half, Color32 c)
         {
             Vector2 d = b - a;
             if (d.sqrMagnitude < 1e-6f) return;
-            Vector2 n = new Vector2(-d.y, d.x).normalized * half;
+            Vector2 side = new Vector2(-d.y, d.x).normalized;
+            float fade = Fade(half);
+            Vector2 n = side * (half - fade), rim = side * (half + fade);
             int i = vh.currentVertCount;
             Vertex(vh, a - n, c);
             Vertex(vh, a + n, c);
             Vertex(vh, b + n, c);
             Vertex(vh, b - n, c);
-            vh.AddTriangle(i, i + 1, i + 2);
-            vh.AddTriangle(i, i + 2, i + 3);
+            Quad(vh, i, i + 1, i + 2, i + 3);
+            if (fade <= 0f) return;
+            Color32 clear = Clear(c);
+            Vertex(vh, a - rim, clear);
+            Vertex(vh, a + rim, clear);
+            Vertex(vh, b + rim, clear);
+            Vertex(vh, b - rim, clear);
+            Quad(vh, i + 1, i + 5, i + 6, i + 2);
+            Quad(vh, i + 4, i, i + 3, i + 7);
+        }
+
+        /// <summary>Half the width of the soft edge. A thin line gets a narrower one.</summary>
+        private float Fade(float half) => Mathf.Min(_fade / 2f, half);
+
+        private static Color32 Clear(Color32 c) => new Color32(c.r, c.g, c.b, 0);
+
+        private static void Quad(VertexHelper vh, int a, int b, int c, int d)
+        {
+            vh.AddTriangle(a, b, c);
+            vh.AddTriangle(a, c, d);
         }
 
         private static void Vertex(VertexHelper vh, Vector2 position, Color32 c)
@@ -132,17 +179,30 @@ namespace RuneRailsMetroMap
         }
 
         /// <summary>Round joint that hides the notch between two segments.</summary>
-        private static void Cap(VertexHelper vh, Vector2 p, float radius, Color32 c)
+        private void Cap(VertexHelper vh, Vector2 p, float radius, Color32 c)
         {
             if (vh.currentVertCount > MaxVertices) return;
+            float fade = Fade(radius);
             int i = vh.currentVertCount;
             Vertex(vh, p, c);
+            Ring(vh, p, radius - fade, c);
+            for (int k = 0; k < CapSteps; k++) vh.AddTriangle(i, i + 1 + (k + 1) % CapSteps, i + 1 + k);
+            if (fade <= 0f) return;
+            Ring(vh, p, radius + fade, Clear(c));
+            for (int k = 0; k < CapSteps; k++)
+            {
+                int next = (k + 1) % CapSteps;
+                Quad(vh, i + 1 + k, i + 1 + next, i + 1 + CapSteps + next, i + 1 + CapSteps + k);
+            }
+        }
+
+        private static void Ring(VertexHelper vh, Vector2 p, float radius, Color32 c)
+        {
             for (int k = 0; k < CapSteps; k++)
             {
                 float a = k * Mathf.PI * 2f / CapSteps;
                 Vertex(vh, p + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius, c);
             }
-            for (int k = 0; k < CapSteps; k++) vh.AddTriangle(i, i + 1 + (k + 1) % CapSteps, i + 1 + k);
         }
     }
 }

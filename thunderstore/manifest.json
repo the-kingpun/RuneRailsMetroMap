@@ -1,6 +1,6 @@
 {
   "name": "RuneRailsMetroMap",
-  "version_number": "1.0.1",
+  "version_number": "1.0.2",
   "website_url": "https://github.com/the-kingpun/RuneRailsMetroMap",
   "description": "A metro map for Balrond Rune Rails: colored lines, named stations and live trains on the map, station signs with travel times, trains that take you to a chosen station, and a remote to summon them.",
   "dependencies": [

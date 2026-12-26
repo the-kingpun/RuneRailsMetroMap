@@ -15,7 +15,7 @@ namespace RuneRailsMetroMap
     {
         public const string Guid = "runerails.metromap";
         public const string Name = "Rune Rails Metro Map";
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
         public const string RuneRailsGuid = "balrond.astafaraios.BalrondRuneRails";
 
         public static ManualLogSource Log;
@@ -59,6 +59,17 @@ namespace RuneRailsMetroMap
             {
                 trains.UnpatchSelf();
                 Log.LogWarning("Sending trains to a station does not work with this version of Rune Rails. " + e.Message);
+                return;
+            }
+            var brakes = new Harmony(Guid + ".brakes");
+            try
+            {
+                brakes.PatchAll(typeof(BrakePatches));
+            }
+            catch (Exception e)
+            {
+                brakes.UnpatchSelf();
+                Log.LogWarning("Smooth stops and starts do not work with this version of Rune Rails. " + e.Message);
             }
         }
 

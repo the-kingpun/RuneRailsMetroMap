@@ -108,7 +108,7 @@ namespace RuneRailsMetroMap
         {
             if (_texture == null)
             {
-                _texture = new Texture2D(Pixels, Pixels, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+                _texture = new Texture2D(Pixels, Pixels, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
                 _image.texture = _texture;
             }
             _texture.SetPixels32(ToColors(image));

@@ -143,6 +143,17 @@ Every train cart has a stripe around it in the color of the line it is on, and c
 
 The stripes can also glow and light up the ground around the cart, each in its own color. Set how much with `Cart Stripes Emit Light`. Every cart then has a light for each of its lines, so lower it if long trains cost you frames.
 
+## Smooth stops and starts
+
+Trains slow down before they stop at a stop rail or stop signal, and speed up again when they leave it.
+
+- **On the stop piece:** the engine brakes from full speed at the beginning of the piece to a standstill at its middle, where Rune Rails stops trains. When it starts, it is back at cruising speed at the end of the piece.
+- **To make it gentler**, connect speed rails in slow mode directly to the stop piece. In front of it, braking begins at the first of them. Behind it, the train speeds up until the end of the last one. The more pieces, the smoother.
+- A switch, a crossing or any other piece in between ends the row of slow speed rails.
+- When the train does not have to stop, slow speed rails work as usual.
+
+Turn it off with the setting Smooth Stops and Starts.
+
 ## Headlights
 
 ![Headlights of a power cart at night](https://raw.githubusercontent.com/the-kingpun/RuneRailsMetroMap/main/docs/images/headlights.jpg)
@@ -186,6 +197,7 @@ A Rail Map sends an imaginary train along the real track, both ways from every s
 | Headlight Brightness | 50 | Percent, 0 to 100. Also for the red tail lights |
 | Headlight Color | FFE6B3FF | Hex numbers for red, green, blue and alpha. Alpha does nothing |
 | Headlight Beam Size | 60 | How wide the beam is, in degrees (10 to 120) |
+| Smooth Stops and Starts | true | Trains [slow down before a stop and speed up after it](#smooth-stops-and-starts). On a server, the server's setting counts |
 | Departure Timer | 1 | Minutes that a train waits for someone to take a seat in [destination mode](#destination-mode). On a server, the server's setting counts |
 | Transfer Departure Timer | 5 | The same for the next train when you change lines. Also how long to look out for that train, and how long a train on a trip may stand still before the trip ends |
 | Build menu categories | empty | Categories that show these pieces, with commas in between, such as `Transport, Decor`. A new name becomes a new category. Empty means Misc |

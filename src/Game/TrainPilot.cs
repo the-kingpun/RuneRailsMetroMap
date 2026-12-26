@@ -42,6 +42,8 @@ namespace RuneRailsMetroMap
         private float _turnAt, _nextLook;
         private Vector3 _place;
 
+        internal TrainBrakes Brakes { get; private set; }
+
         public static TrainPilot Of(Component cart) => cart != null ? cart.GetComponent<TrainPilot>() : null;
 
         private void Awake()
@@ -55,6 +57,7 @@ namespace RuneRailsMetroMap
                 return;
             }
             _place = transform.position;
+            Brakes = new TrainBrakes(this, _train, _engine);
             _view.Register<string, string>(RpcSetTrip, OnSetTrip);
             _view.Register(RpcCancel, OnCancel);
             _view.Register(RpcDepart, OnDepart);
@@ -321,6 +324,7 @@ namespace RuneRailsMetroMap
             _stopping = false;
             _turnAt = 0f;
             if (push) _engine.SetTravelReversedOnRail(!_engine.GetDerivedTravelReversedOnRail());
+            Brakes.Started();
             if (leg == null) return;
             zdo.Set(WaitKey, 0L);
             zdo.Set(TurnKey, false);
@@ -434,6 +438,7 @@ namespace RuneRailsMetroMap
                         else
                         {
                             Say("$rrmm_trip_lost");
+                            Log("left its route");
                             GiveUp();
                         }
                         return false;
@@ -504,16 +509,64 @@ namespace RuneRailsMetroMap
             }
         }
 
+        /// <summary>
+        /// Whether the train is going to stop on a piece of track ahead, and where on it. Rune Rails and
+        /// <see cref="Moved"/> decide that when the train gets there.
+        /// </summary>
+        internal bool WillStopOn(BCSRailPiece rail, bool reversed, out float place)
+        {
+            float length = rail.GetLength();
+            place = length / 2f;
+            bool stops = rail.ShouldStopForEntrySide(reversed ? rail.GetFarTraversalSide() : rail.GetNearTraversalSide());
+            RouteLeg leg = Leg;
+            if (leg == null || Arrived) return stops;
+            bool end = rail.GetRailId() == leg.StopRail && Zdo.GetInt(StepKey) >= leg.Passed;
+            if (LastLeg && !Route.Halt)
+                return stops && (end || rail.GetPose(place, out Vector3 middle, out _) &&
+                    Vector3.Distance(middle, new Vector3(Route.Marker.X, Route.Marker.Y, Route.Marker.Z)) <= Route.Reach);
+            if (end && !rail.IsControlRail()) rail.TryGetClosestDistanceOnRail(new Vector3(leg.Stop.X, leg.Stop.Y, leg.Stop.Z), out place, out _);
+            return end;
+        }
+
+        /// <summary>Something is on the track. Rune Rails stops the train, and does not start it again.</summary>
+        internal void InTheWay(string what)
+        {
+            if (!OnTrip) return;
+            Say("$rrmm_trip_obstacle");
+            Log("stops, " + what);
+        }
+
+        /// <summary>For finding out later why a train did not get where it should.</summary>
+        private void Log(string what)
+        {
+            Vector3 p = transform.position;
+            Plugin.Log?.LogInfo($"Train to {Route?.Final}: {what} at {p.x:0}, {p.y:0}, {p.z:0}{(Pushing ? ", pushed" : "")}, {_engine.BuildConnectedTrainChain().Count} carts.");
+        }
+
         /// <summary>The track ahead has ended.</summary>
         internal void Blocked()
         {
             if (Leg == null) return;
             if (!Arrived) Say("$rrmm_trip_blocked");
+            Log("found no track ahead");
             Clear();
         }
 
-        /// <summary>Whether timers and signals must not start the train now.</summary>
-        internal bool StaysPut() => _engine != null && !_engine.IsRunning() && (Waiting || Zdo != null && Zdo.GetBool(HoldKey));
+        /// <summary>
+        /// Whether timers and signals must not start the train now. That also goes for the engine at the other end of a
+        /// train that stands only to go back: it would take over and end the trip.
+        /// </summary>
+        internal bool StaysPut()
+        {
+            if (_engine == null || _engine.IsRunning()) return false;
+            if (Waiting || Zdo != null && Zdo.GetBool(HoldKey)) return true;
+            foreach (BCSCartRoot cart in _engine.BuildConnectedTrainChain())
+            {
+                TrainPilot pilot = Of(cart);
+                if (pilot != null && pilot.Leg != null && !pilot.Arrived && (pilot != this || pilot.Zdo.GetBool(TurnKey))) return true;
+            }
+            return false;
+        }
 
         // Pushing
 
@@ -530,10 +583,16 @@ namespace RuneRailsMetroMap
 
         internal bool HasTrackAhead(float dt)
         {
-            Carts(out float reach);
-            return BCSRailTraversalUtility.TryGetPoseAtOffset(_engine.GetCurrentRailId(), _engine.GetDistanceOnRail(),
-                _engine.GetTravelReversedOnRail(), reach + _train.m_currentSpeed * dt, out _, out _, out _, out _);
+            List<BCSCartRoot> carts = Carts(out float reach);
+            reach += _train.m_currentSpeed * dt;
+            if (IsTrack(reach)) return true;
+            // An engine makes every piece it enters look for its neighbors again. Here the carts get there first.
+            foreach (BCSCartRoot cart in carts) BCSRailRegistry.FindById(cart.GetCurrentRailId())?.RefreshNeighbors();
+            return IsTrack(reach);
         }
+
+        private bool IsTrack(float ahead) => BCSRailTraversalUtility.TryGetPoseAtOffset(_engine.GetCurrentRailId(), _engine.GetDistanceOnRail(),
+            _engine.GetTravelReversedOnRail(), ahead, out _, out _, out _, out _);
 
         private string _crossing = "";
         private BCSRailNodeSide _crossingFrom;
@@ -626,6 +685,12 @@ namespace RuneRailsMetroMap
             if (pilot.OnTrip) return false;
             pilot.EnterAgain(ref previousRailId);
             return true;
+        }
+
+        [HarmonyPatch(typeof(BCSTrainRuntime), "RequestSoftStop"), HarmonyPrefix]
+        private static void InTheWay(BCSTrainRuntime __instance, string reason)
+        {
+            if (reason == "obstacle ahead" || reason == "foreign cart ahead") TrainPilot.Of(__instance)?.InTheWay(reason);
         }
 
         [HarmonyPatch(typeof(BCSTrainRuntime), "FinalizeSoftStop"), HarmonyPrefix]

@@ -86,15 +86,20 @@ namespace RuneRailsMetroMap
     }
 
     /// <summary>
-    /// Keeps a canvas in the world from flickering when it is seen from far away. Letters have no smaller versions like
-    /// other textures do, so large ones sparkle where they cover only a few pixels. This draws them at about the size
-    /// they have on screen. It also moves the canvas a little away from the model behind it.
+    /// Keeps a canvas in the world from flickering when it is seen from far away or from the side. Letters have no smaller
+    /// versions like other textures do, so they sparkle where they cover only a few pixels. This draws them at about the
+    /// size they have on screen, and lines with edges that are about a pixel soft. It also moves the canvas a little away
+    /// from the model behind it.
     /// </summary>
     internal sealed class FarView : MonoBehaviour
     {
         /// <summary>Font pixels per canvas unit. The most is twice what is needed, so letters stay sharp close up.</summary>
         public const float Sharpest = 2f;
-        private const float Coarsest = 0.25f;
+        private const float Coarsest = 0.25f, Step = 1.4142135f, Slack = 1.1f;
+        /// <summary>Font pixels that may fall on one screen pixel before letters begin to sparkle.</summary>
+        private const float Finest = 2f;
+        /// <summary>Seen from the side, letters are only narrower, not lower. They do not get coarser than this.</summary>
+        private const float LeastSqueeze = 0.25f;
         private const float LookInterval = 0.2f;
         /// <summary>Extra gap in metres for every metre of distance beyond the first few.</summary>
         private const float GapPerMetre = 0.001f, GapFrom = 10f, LargestGap = 0.05f;
@@ -111,6 +116,7 @@ namespace RuneRailsMetroMap
             _canvas = GetComponent<Canvas>();
             _scaler = GetComponent<CanvasScaler>();
             _place = transform.localPosition;
+            Soften(_scaler.dynamicPixelsPerUnit);
         }
 
         private void LateUpdate()
@@ -119,25 +125,33 @@ namespace RuneRailsMetroMap
             Camera camera = Utils.GetMainCamera();
             if (camera == null) return;
             _next = Time.time + LookInterval;
-            float distance = Mathf.Max(0.1f, Vector3.Distance(camera.transform.position, transform.position));
+            Vector3 way = transform.position - camera.transform.position;
+            float distance = Mathf.Max(0.1f, way.magnitude);
 
             // The front of a canvas is its -Z side.
             float gap = Mathf.Clamp((distance - GapFrom) * GapPerMetre, 0f, LargestGap);
             transform.localPosition = _place + transform.localRotation * Vector3.back * gap;
 
             float pixelsPerMetre = camera.pixelHeight / (2f * distance * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2f));
-            float now = _scaler.dynamicPixelsPerUnit, then = Sharpness(now, pixelsPerMetre / UnitsPerMetre);
+            float squeeze = Mathf.Max(LeastSqueeze, Mathf.Abs(Vector3.Dot(way / distance, transform.forward)));
+            float now = _scaler.dynamicPixelsPerUnit, then = Sharpness(now, pixelsPerMetre / UnitsPerMetre * squeeze * Finest);
             if (then == now) return;
             _scaler.dynamicPixelsPerUnit = then;
             _canvas.scaleFactor = then;
             foreach (Text text in GetComponentsInChildren<Text>()) text.SetAllDirty();
+            Soften(then);
         }
 
-        /// <summary>Goes in steps of two, and back at another distance than forth, so that it does not switch all the time.</summary>
-        private static float Sharpness(float now, float needed)
+        private void Soften(float sharpness)
         {
-            while (now < Sharpest && now < needed) now *= 2f;
-            while (now > Coarsest && now * 0.45f > needed) now /= 2f;
+            foreach (RailGraphic lines in GetComponentsInChildren<RailGraphic>(true)) lines.Soften(Finest / sharpness);
+        }
+
+        /// <summary>Goes in steps, and back at another point than forth, so that it does not switch all the time.</summary>
+        private static float Sharpness(float now, float most)
+        {
+            while (now < Sharpest * 0.99f && now * Step * Slack <= most) now *= Step;
+            while (now > Coarsest * 1.01f && now > most * Slack) now /= Step;
             return now;
         }
     }
